@@ -1,8 +1,16 @@
 <div align="center">
 
-<img align="top" src=".github/resources/hero.webp" width="100%" alt="slot. A bespoke, Game Boy-centric frontend for the Anbernic RG SP."><br><a href="https://github.com/slot-cfw/slot/releases/latest"><img align="top" src="https://badges.slot-cfw.fyi/release.svg" width="20.7142%" alt="Download"></a><a href="https://slot-cfw.fyi"><img align="top" src=".github/resources/badges/guide.svg" width="19.5238%" alt="Guide"></a><a href="https://discord.gg/NYRWsSuPUu"><img align="top" src=".github/resources/badges/discord.svg" width="19.5238%" alt="Discord"></a><a href="https://github.com/slot-cfw/slot/stargazers"><img align="top" src="https://badges.slot-cfw.fyi/stars.svg" width="19.5238%" alt="Stars"></a><a href="https://github.com/slot-cfw/slot/releases"><img align="top" src="https://badges.slot-cfw.fyi/downloads.svg" width="20.7142%" alt="Downloads"></a>
+<img align="top" src=".github/resources/hero.webp" width="100%" alt="slot. A bespoke, Game Boy-centric frontend for the Anbernic RG SP.">
 
 </div>
+
+# slot.Zep
+
+This independent fork adds Japanese localization. [Download the latest RG SP build](https://github.com/TNAZEP/slot.Zep/releases/latest) or [check the build status](https://github.com/TNAZEP/slot.Zep/actions/workflows/release.yml).
+
+**Switching from official slot or an earlier localization build** requires one manual update. Back up your card, extract the H700 ZIP and replace the card's `System` folder with the one inside `slot-v…/`. For versions before 1.4.0, merge the folders to preserve legacy settings. Then use **Tools → Check for Updates** to get future slot.Zep releases. BaseOS packages still come from the official BaseOS project.
+
+Each push to `main` builds its tip. A successful build of the current tip publishes a ZIP and `versions.json` to GitHub Releases. The fourth version number is the workflow run number. These automated builds may be untested on hardware.
 
 ---
 

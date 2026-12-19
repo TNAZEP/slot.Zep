@@ -92,7 +92,10 @@ pub fn parse_release(json: &str, device: Device) -> Result<Release, UpdateFail> 
         Device::RgDsPlus => &channel["rgdsplus"],
     };
     let zip = asset["zip"].as_str().ok_or(UpdateFail::Bad)?;
-    if zip != format!("slot-v{version}-{}.zip", device.zip_suffix()) {
+    if parts(&version).is_none()
+        || tag != format!("v{version}")
+        || zip != format!("slot-v{version}-{}.zip", device.zip_suffix())
+    {
         return Err(UpdateFail::Bad);
     }
     let size = asset["size"].as_u64().ok_or(UpdateFail::Bad)?;
@@ -306,8 +309,9 @@ impl<R: Read> Read for Stoppable<R> {
 }
 
 pub const WIFI_CONF: &str = "Config/wifi.conf";
-pub const LATEST: &str = "https://slot-cfw.fyi/versions.json";
-const RELEASES: &str = "https://github.com/slot-cfw/slot/releases/download";
+pub const LATEST: &str =
+    "https://github.com/TNAZEP/slot.Zep/releases/latest/download/versions.json";
+const RELEASES: &str = "https://github.com/TNAZEP/slot.Zep/releases/download";
 const BASEOS_RELEASES: &str = "https://github.com/pvaibhav/BaseOS/releases/download";
 
 #[derive(Debug, Clone, Copy)]

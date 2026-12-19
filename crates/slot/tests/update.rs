@@ -166,7 +166,7 @@ fn parse_release_reads_the_version_url_and_digest() {
     assert_eq!(r.version, "1.11.0");
     assert_eq!(
         r.url,
-        "https://github.com/slot-cfw/slot/releases/download/v1.11.0/slot-v1.11.0-h700.zip"
+        "https://github.com/TNAZEP/slot.Zep/releases/download/v1.11.0/slot-v1.11.0-h700.zip"
     );
     assert_eq!(r.size, 6919551);
     assert_eq!(&r.sha256[..2], &[0xe7, 0x8b]);
@@ -717,7 +717,7 @@ fn parse_release_gives_the_ds_plus_its_own_zip() {
     assert_eq!(r.version, "1.11.0");
     assert_eq!(
         r.url,
-        "https://github.com/slot-cfw/slot/releases/download/v1.11.0/slot-v1.11.0-rgdsplus.zip"
+        "https://github.com/TNAZEP/slot.Zep/releases/download/v1.11.0/slot-v1.11.0-rgdsplus.zip"
     );
     assert_eq!(r.size, 8000000);
     assert_eq!(&r.sha256[..2], &[0xaa, 0x8b]);
@@ -804,4 +804,32 @@ fn without_a_current_channel_the_stable_one_is_read() {
         parse_release(&json, Device::H700).unwrap().version,
         "1.16.1"
     );
+}
+
+#[test]
+fn fork_ota_offers_only_newer_builds_from_github() {
+    let json =
+        release_json("v1.17.0.10", "slot-v1.17.0.10-h700.zip", DIGEST).replace("stable", "current");
+    let mut fetch = |url: &str| {
+        assert_eq!(
+            url,
+            "https://github.com/TNAZEP/slot.Zep/releases/latest/download/versions.json"
+        );
+        Ok(json.as_bytes().to_vec())
+    };
+    for running in ["1.17.0", "1.17.0.9"] {
+        let UpdateEvent::Available(offers) =
+            check_with(u64::MAX / 2, &mut fetch, slot_only(running))
+        else {
+            panic!("missing OTA offer");
+        };
+        assert_eq!(offers.len(), 1);
+        assert_eq!(offers[0].url, "https://github.com/TNAZEP/slot.Zep/releases/download/v1.17.0.10/slot-v1.17.0.10-h700.zip");
+    }
+    for running in ["1.17.0.10", "1.17.0.11", "1.18.0"] {
+        assert_eq!(
+            check_with(u64::MAX / 2, &mut fetch, slot_only(running)),
+            UpdateEvent::UpToDate
+        );
+    }
 }

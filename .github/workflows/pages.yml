@@ -28,6 +28,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.repository == 'slot-cfw/slot'
     name: site
     runs-on: ubuntu-latest
     environment:

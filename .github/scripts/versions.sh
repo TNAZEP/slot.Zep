@@ -11,15 +11,24 @@ slot_release() {
     | {version: $v, tag: $t, zip: .name, size: .size, sha256: (.digest | ltrimstr("sha256:"))}'
 }
 
-current=$(slot_release)
-echo "$current" | jq -e '.sha256 | test("^[0-9a-f]{64}$")' > /dev/null
+if [ -n "${ZIP:-}" ]; then
+  # The new release does not exist yet. Hash the exact artifact being published.
+  [[ "$ZIP" =~ ^slot-v([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)-h700\.zip$ ]] || exit 1
+  current=$(jq -n --arg v "${BASH_REMATCH[1]}" --arg zip "$ZIP" \
+    --argjson size "$(stat -c %s "$ZIP")" --arg sha "$(sha256sum "$ZIP" | cut -d' ' -f1)" \
+    '{version: $v, tag: ("v" + $v), zip: $zip, size: $size, sha256: $sha}')
+  stable=$current
+else
+  current=$(slot_release)
+  echo "$current" | jq -e '.sha256 | test("^[0-9a-f]{64}$")' > /dev/null
 
-if [ -n "${STABLE_TAG:-}" ]; then
-  stable=$(slot_release "$STABLE_TAG")
-  echo "$stable" | jq -e '.sha256 | test("^[0-9a-f]{64}$")' > /dev/null
-elif ! stable=$(curl -fsS "$LIVE" | jq -e '.stable | select(.version != null)'); then
-  echo "::error::No live stable entry and no STABLE_TAG; refusing to publish the latest release as stable"
-  exit 1
+  if [ -n "${STABLE_TAG:-}" ]; then
+    stable=$(slot_release "$STABLE_TAG")
+    echo "$stable" | jq -e '.sha256 | test("^[0-9a-f]{64}$")' > /dev/null
+  elif ! stable=$(curl -fsS "$LIVE" | jq -e '.stable | select(.version != null)'); then
+    echo "::error::No live stable entry and no STABLE_TAG; refusing to publish the latest release as stable"
+    exit 1
+  fi
 fi
 
 baseos_release() {
@@ -41,8 +50,12 @@ live_baseos() {
 }
 
 if ! baseos=$(baseos_release 2>/dev/null); then
-  echo "::warning::No usable stable BaseOS release in $BASEOS_REPO, keeping the live entry"
-  baseos=$(live_baseos 2>/dev/null) || baseos=null
+  echo "::warning::No usable stable BaseOS release in $BASEOS_REPO, using fallback if available"
+  if [ -n "${ZIP:-}" ]; then
+    baseos=null
+  else
+    baseos=$(live_baseos 2>/dev/null) || baseos=null
+  fi
 fi
 
 jq -n --argjson stable "$stable" --argjson current "$current" --argjson baseos "$baseos" \

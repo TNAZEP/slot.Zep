@@ -1,56 +1,56 @@
-name: release
+name: RG SP release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  checked:
-    name: tag made by task tag
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Refuse a tag whose commit did not pass task tag
-        if: github.ref_type == 'tag'
-        run: |
-          set -eu
-          git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
-          if ! git cat-file tag "refs/tags/${GITHUB_REF_NAME}" | grep -qx "Checked: ${GITHUB_SHA}"; then
-            echo "::error::${GITHUB_REF_NAME} was not made by task tag, so its checks never ran on ${GITHUB_SHA}"
-            exit 1
-          fi
-
   build:
-    name: card tree
-    needs: checked
+    if: github.repository == 'TNAZEP/slot.Zep' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
-    container: rust:1-bullseye
+    # Match the RG SP's glibc 2.35.
+    container: ubuntu:22.04
     outputs:
       zip: ${{ steps.package.outputs.zip }}
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Install zip, cmake, Task and Bun
+      - name: Install build dependencies
         run: |
           set -eu
-          sed -i '/bullseye-security/d' /etc/apt/sources.list
-          apt-get -o Acquire::Check-Valid-Until=false update
-          apt-get install -y --no-install-recommends zip unzip cmake
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential ca-certificates cmake curl file git patch pkg-config unzip zip
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           curl -fsSL https://taskfile.dev/install.sh | sh -s -- -b /usr/local/bin
-          curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local bash -s "bun-v1.2.6"
+          curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local bash -s -- bun-v1.2.6
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Set numeric OTA version
+        run: |
+          set -eu
+          base=$(sed -nE 's/^## \[([0-9]+\.[0-9]+\.[0-9]+)\].*/\1/p' CHANGELOG.md | head -1)
+          test -n "$base"
+          echo "SLOT_VERSION=$base.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
 
       - name: Build the tree
-        run: task dist:device OUT="slot-${GITHUB_REF_NAME}"
+        run: task dist:device OUT="slot-v${SLOT_VERSION}"
 
       - name: Check what is about to ship
         run: |
           set -eu
-          out="slot-${GITHUB_REF_NAME}"
+          out="slot-v${SLOT_VERSION}"
           file "$out/System/slot" | grep -q aarch64
           file "$out/System/mgba_libretro.so" | grep -q aarch64
           file "$out/System/gpsp_libretro.so" | grep -q aarch64
@@ -78,9 +78,11 @@ jobs:
         id: package
         run: |
           set -eu
-          out="slot-${GITHUB_REF_NAME}"
+          out="slot-v${SLOT_VERSION}"
           zip="$out-h700.zip"
           zip -qry "$zip" "$out"
+          unzip -tq "$zip"
+          test "$(stat -c %s "$zip")" -le 67108864
           echo "zip=$zip" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
@@ -90,39 +92,35 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: write
+    concurrency: slot-zep-publish
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: CHANGELOG.md
-          sparse-checkout-cone-mode: false
+          persist-credentials: false
+          sparse-checkout: .github/scripts
 
       - uses: actions/download-artifact@v8
         with:
           name: ${{ needs.build.outputs.zip }}
 
-      - name: Create the release
+      - name: Publish OTA assets for the current main commit
         env:
           GH_TOKEN: ${{ github.token }}
           ZIP: ${{ needs.build.outputs.zip }}
+          OUT: versions.json
         run: |
-          set -eu
-          awk -v head="## [${GITHUB_REF_NAME#v}]" '
-            index($0, head) == 1 { found = 1; next }
-            found && /^## / { exit }
-            found { print }
-          ' CHANGELOG.md | sed -e '/./,$!d' > notes.md
-          test -s notes.md
-          gh release create "$GITHUB_REF_NAME" "$ZIP" --repo "$GITHUB_REPOSITORY" \
-            --title "$GITHUB_REF_NAME" --notes-file notes.md
-
-      - name: Publish versions.json with the site
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+          set -euo pipefail
+          tag=${ZIP#slot-}
+          tag=${tag%-h700.zip}
+          bash .github/scripts/versions.sh
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo "A newer push superseded this build."
+            exit 0
+          fi
+          gh release create "$tag" "$ZIP" "$OUT" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --latest --title "slot.Zep $tag" \
+            --notes "RG SP / H700 build from $GITHUB_SHA. Extract the ZIP and copy the enclosed System folder to upgrade. Back up your card first."
