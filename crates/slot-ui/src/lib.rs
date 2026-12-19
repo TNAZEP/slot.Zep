@@ -1,4 +1,5 @@
 mod art;
+pub mod i18n;
 pub use art::{cover, cover_bytes, decode_png_bytes};
 mod bitmaps;
 pub use bitmaps::{

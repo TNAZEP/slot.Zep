@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { applyLanguage, i18n } from '@/i18n'
 import { RouterView, useRoute } from 'vue-router'
 import { checkSession } from '@/api/client'
 import AppHeader from '@/components/layout/AppHeader.vue'
 import ConfirmHost from '@/components/ui/ConfirmHost.vue'
 import ToastHost from '@/components/ui/ToastHost.vue'
+
+watch(i18n.global.locale, applyLanguage, { immediate: true })
 
 const route = useRoute()
 const chrome = computed(() => route.name !== undefined && route.name !== 'login')

@@ -528,7 +528,9 @@ pub fn keyboard_text_face(kb: &Keyboard) -> (UndoFace, Vec<f32>) {
     let mut stops = vec![lead];
     let mut pen = lead;
     for ch in typed.chars() {
-        pen += font.metrics(ch, FIELD_PX).advance_width;
+        pen += text::glyph_font(font, ch)
+            .metrics(ch, FIELD_PX)
+            .advance_width;
         stops.push(pen);
     }
     (face, stops)
@@ -625,7 +627,7 @@ fn cap_face(kb: &Keyboard, cap: Cap, chosen: bool, key_w: u32) -> UndoFace {
                 1 => CAP_PX,
                 _ => WORD_PX,
             };
-            text::draw_centred(&mut rgba, w, h, &plain(&label, px), ink);
+            text::draw_centred(&mut rgba, w, h, &plain(crate::i18n::tr(&label), px), ink);
         }
     }
     UndoFace { rgba, w, h }
@@ -717,13 +719,13 @@ pub fn keyboard_help_face(layout: Layout) -> UndoFace {
 pub fn keyboard_faces(kb: &Keyboard, canvas: Canvas) -> KeyboardFaces {
     let (text, stops) = keyboard_text_face(kb);
     KeyboardFaces {
-        title: heading_face(kb.title()),
+        title: heading_face(crate::i18n::tr(kb.title())),
         subtitle: kb.subtitle().map(|s| subtitle_face(s, kb.alert())),
         text,
         stops,
         caps: keyboard_cap_faces(kb, canvas),
         help: keyboard_help_face(kb.layout()),
-        help_title: title_face(KEYBOARD_HELP_TITLE),
+        help_title: title_face(crate::i18n::tr(KEYBOARD_HELP_TITLE)),
         help_back: hint_face(GUIDE_HELP_HINT.0, GUIDE_HELP_HINT.1),
         legends: [
             legend(button_face(ButtonLegend::Y), "Cancel", true),

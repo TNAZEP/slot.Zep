@@ -104,6 +104,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Date & Time",
             "Nickname",
             "Lid Power Off",
+            "Language",
             "Battery Display",
             "Check for Updates",
             "About"
@@ -324,6 +325,7 @@ fn the_values_read_as_the_menu_prints_them() {
             "Both",
             "Icon",
             "Percentage",
+            "English",
         ]
     );
     assert_eq!(QuickValue::flag(true), QuickValue::On);

@@ -1,3 +1,4 @@
+use slot_ui::i18n::{set_language, tr};
 use std::time::{Duration, Instant};
 
 use slot_gfx::{Compositor, Draw, TexId, OUT_H, OUT_W};
@@ -53,6 +54,9 @@ pub struct Frontend {
     cart_faces: CartFaces,
     rebuild: Option<Rebuild>,
     stale_check: Option<std::sync::mpsc::Receiver<Vec<slot_store::Cart>>>,
+    language: slot_store::Language,
+    hint_textures: Vec<TexId>,
+    menu_textures: Vec<TexId>,
     ui_faces: Option<std::sync::mpsc::Receiver<UiFaces>>,
     rebuild_faces: RebuildFaces,
     link_art: LinkArtBuilder,
@@ -109,6 +113,7 @@ struct QuickClock {
 #[derive(Default)]
 struct InviteSync {
     statics: Option<[Sprite; 3]>,
+    ids: Vec<TexId>,
     one: Option<TexId>,
     two: Option<TexId>,
     shown: Option<(String, String)>,
@@ -200,29 +205,12 @@ impl StudioSync {
 }
 
 fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) {
-    use crate::studio::{LabelKind, Legend};
+    use crate::studio::LabelKind;
     use crate::studio_faces::StudioDone;
     use crate::studio_view::Style;
-    use slot_ui::StudioGlyph as G;
+
     if !st.setup {
         st.setup = true;
-        for (legend, glyph, word) in [
-            (Legend::Back, G::B, "Back"),
-            (Legend::Open, G::A, "Open"),
-            (Legend::Apply, G::A, "Apply"),
-            (Legend::Write, G::A, "Write"),
-            (Legend::Change, G::LeftRight, "Change"),
-            (Legend::ChangeVertical, G::UpDown, "Change"),
-            (Legend::Move, G::LeftRight, "Move"),
-            (Legend::Reset, G::X, "Reset"),
-            (Legend::Hex, G::Y, "Hex"),
-        ] {
-            for (left, light) in [(true, false), (false, false), (true, true), (false, true)] {
-                let face = slot_ui::studio_legend(glyph, word, footer_ink(light), left);
-                let tex = compositor.create_texture(face.w, face.h, &face.rgba);
-                app.set_studio_legend((legend, left, light), (tex, face.w));
-            }
-        }
         let liner = slot_ui::liner::liner_face(136, 121);
         let liner = compositor.create_texture(liner.w, liner.h, &liner.rgba);
         let mut disc = vec![255u8; 64 * 64 * 4];
@@ -374,16 +362,6 @@ fn sync_fetch_art(app: &mut App, compositor: &mut Compositor, st: &mut FetchSync
     use crate::fetch_faces::{FaceDone, FaceJob};
     if !st.setup {
         st.setup = true;
-        let mut up = |f: slot_ui::UndoFace| (compositor.create_texture(f.w, f.h, &f.rgba), f.w);
-        let mut set = |ink: [u8; 3]| {
-            let [cancel, pick] = slot_ui::fetch_choice_legends(ink);
-            let stop = slot_ui::fetch_legends(ink);
-            let [done, _] = prompt_legends(ink, "Done", "");
-            let skip = slot_ui::fetch_skip_legend(ink);
-            [up(cancel), up(pick), up(stop), up(done), up(skip)]
-        };
-        let legends = [set(footer_ink(false)), set(footer_ink(true))];
-        app.set_fetch_legends(legends);
         let paper = compositor.create_texture(1, 1, &[0xf6, 0xf4, 0xef, 255]);
         app.set_fetch_paper(paper);
     }
@@ -636,6 +614,9 @@ impl Frontend {
             cart_faces,
             rebuild: None,
             stale_check,
+            language: Default::default(),
+            hint_textures: Vec::new(),
+            menu_textures: Vec::new(),
             ui_faces: None,
             rebuild_faces: RebuildFaces::default(),
             link_art: LinkArtBuilder::spawn(),
@@ -706,16 +687,7 @@ impl Frontend {
             self.cart_faces.sync(self.session.app_mut(), compositor);
         }
         crate::boot_time::mark("cart faces");
-        let (tx, rx) = std::sync::mpsc::channel();
-        let spawned = std::thread::Builder::new()
-            .name("slot-ui-faces".into())
-            .spawn(move || {
-                let _ = tx.send(UiFaces::build());
-            });
-        match spawned {
-            Ok(_) => self.ui_faces = Some(rx),
-            Err(_) => self.place_ui_faces(compositor, UiFaces::build()),
-        }
+        self.refresh_language(compositor);
         let icons = Icon::ALL
             .iter()
             .map(|i| {
@@ -727,62 +699,6 @@ impl Frontend {
         let alert = icon_face(Icon::Alert, ALERT_PX, ALERT_INK);
         let alert = compositor.create_texture(alert.w, alert.h, &alert.rgba);
         self.session.app_mut().set_alert_face(alert);
-        let legend = legend_faces(compositor, &LEGEND);
-        self.session.app_mut().set_legend_faces(legend);
-        let shot_hints = slot_ui::SHOT_HINTS
-            .iter()
-            .map(|&(key, label)| {
-                let f = match key == slot_ui::PAN_KEY {
-                    true => slot_ui::pad_hint_face(label),
-                    false => hint_face(key, label),
-                };
-                compositor.create_texture(f.w, f.h, &f.rgba)
-            })
-            .collect();
-        self.session.app_mut().set_shot_hint_faces(shot_hints);
-        let guide_hints = slot_ui::GUIDE_HINTS
-            .iter()
-            .chain([&slot_ui::GUIDE_HELP_HINT])
-            .map(|&(key, label)| {
-                let f = match key == slot_ui::PAN_KEY {
-                    true => slot_ui::pad_hint_face(label),
-                    false => hint_face(key, label),
-                };
-                compositor.create_texture(f.w, f.h, &f.rgba)
-            })
-            .collect();
-        self.session.app_mut().set_guide_hint_faces(guide_hints);
-        let help = slot_ui::guide_help_face();
-        let help = (
-            compositor.create_texture(help.w, help.h, &help.rgba),
-            help.w,
-            help.h,
-        );
-        let title = title_face(slot_ui::GUIDE_HELP_TITLE);
-        let title = compositor.create_texture(title.w, title.h, &title.rgba);
-        self.session.app_mut().set_guide_help_face(help, title);
-        let tick = slot_ui::tick_cap_face();
-        let tick = (
-            compositor.create_texture(tick.w, tick.h, &tick.rgba),
-            tick.w,
-            tick.h,
-        );
-        self.session.app_mut().set_shot_tick_face(tick);
-        let clock_legends = [false, true].map(|light| {
-            slot_ui::clock_legend_faces(footer_ink(light))
-                .map(|f| (compositor.create_texture(f.w, f.h, &f.rgba), f.w))
-        });
-        self.session.app_mut().set_clock_legend_faces(clock_legends);
-        let title = menu_face("Set the clock");
-        let tex = compositor.create_texture(title.w, title.h, &title.rgba);
-        self.session
-            .app_mut()
-            .set_clock_title_face((tex, title.w, title.h));
-        let picking = [false, true].map(|light| {
-            slot_ui::picking_legend_faces(footer_ink(light))
-                .map(|f| (compositor.create_texture(f.w, f.h, &f.rgba), f.w))
-        });
-        self.session.app_mut().set_picking_faces(picking);
         let heart = slot_ui::heart_face(slot_ui::HEART_SCALE, slot_ui::HEART_INK);
         let id = compositor.create_texture_nearest(heart.w, heart.h, &heart.rgba);
         self.session.app_mut().set_heart_face(id, heart.w, heart.h);
@@ -867,6 +783,111 @@ impl Frontend {
         self.apply_look();
         crate::boot_time::mark("shelf faces");
         self.upload_ground(compositor);
+    }
+
+    fn refresh_language(&mut self, compositor: &mut Compositor) {
+        use crate::studio::Legend;
+        use slot_ui::StudioGlyph as G;
+        let language = self.session.app().language();
+        self.language = language;
+        self.invite.statics = None;
+        self.invite.shown = None;
+        self.switcher.prompted = None;
+        set_language(language);
+        // Drop an obsolete receiver if the player cycles again during a build.
+        self.ui_faces = None;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let spawned = std::thread::Builder::new()
+            .name("slot-ui-faces".into())
+            .spawn(move || {
+                set_language(language);
+                let _ = tx.send(UiFaces::build());
+            });
+        match spawned {
+            Ok(_) => self.ui_faces = Some(rx),
+            Err(_) => self.place_ui_faces(compositor, UiFaces::build()),
+        }
+        let mut put = texture_writer(compositor, &mut self.hint_textures);
+        let legend = LEGEND
+            .iter()
+            .map(|(key, label)| {
+                let f = hint_face(key, label);
+                put(f.w, f.h, &f.rgba)
+            })
+            .collect();
+        self.session.app_mut().set_legend_faces(legend);
+        let shot_hints = slot_ui::SHOT_HINTS
+            .iter()
+            .map(|&(key, label)| {
+                let f = match key == slot_ui::PAN_KEY {
+                    true => slot_ui::pad_hint_face(label),
+                    false => hint_face(key, label),
+                };
+                put(f.w, f.h, &f.rgba)
+            })
+            .collect();
+        self.session.app_mut().set_shot_hint_faces(shot_hints);
+        let guide_hints = slot_ui::GUIDE_HINTS
+            .iter()
+            .chain([&slot_ui::GUIDE_HELP_HINT])
+            .map(|&(key, label)| {
+                let f = match key == slot_ui::PAN_KEY {
+                    true => slot_ui::pad_hint_face(label),
+                    false => hint_face(key, label),
+                };
+                put(f.w, f.h, &f.rgba)
+            })
+            .collect();
+        self.session.app_mut().set_guide_hint_faces(guide_hints);
+        let help = slot_ui::guide_help_face();
+        let help = (put(help.w, help.h, &help.rgba), help.w, help.h);
+        let title = title_face(tr(slot_ui::GUIDE_HELP_TITLE));
+        let title = put(title.w, title.h, &title.rgba);
+        self.session.app_mut().set_guide_help_face(help, title);
+        let tick = slot_ui::tick_cap_face();
+        let tick = (put(tick.w, tick.h, &tick.rgba), tick.w, tick.h);
+        self.session.app_mut().set_shot_tick_face(tick);
+        let clock_legends = [false, true].map(|light| {
+            slot_ui::clock_legend_faces(footer_ink(light)).map(|f| (put(f.w, f.h, &f.rgba), f.w))
+        });
+        self.session.app_mut().set_clock_legend_faces(clock_legends);
+        let title = menu_face(tr("Set the clock"));
+        let tex = put(title.w, title.h, &title.rgba);
+        self.session
+            .app_mut()
+            .set_clock_title_face((tex, title.w, title.h));
+        let picking = [false, true].map(|light| {
+            slot_ui::picking_legend_faces(footer_ink(light)).map(|f| (put(f.w, f.h, &f.rgba), f.w))
+        });
+        self.session.app_mut().set_picking_faces(picking);
+        let app = self.session.app_mut();
+        for (legend, glyph, word) in [
+            (Legend::Back, G::B, "Back"),
+            (Legend::Open, G::A, "Open"),
+            (Legend::Apply, G::A, "Apply"),
+            (Legend::Write, G::A, "Write"),
+            (Legend::Change, G::LeftRight, "Change"),
+            (Legend::ChangeVertical, G::UpDown, "Change"),
+            (Legend::Move, G::LeftRight, "Move"),
+            (Legend::Reset, G::X, "Reset"),
+            (Legend::Hex, G::Y, "Hex"),
+        ] {
+            for (left, light) in [(true, false), (false, false), (true, true), (false, true)] {
+                let face = slot_ui::studio_legend(glyph, word, footer_ink(light), left);
+                let tex = put(face.w, face.h, &face.rgba);
+                app.set_studio_legend((legend, left, light), (tex, face.w));
+            }
+        }
+        let mut up = |f: slot_ui::UndoFace| (put(f.w, f.h, &f.rgba), f.w);
+        let mut set = |ink: [u8; 3]| {
+            let [cancel, pick] = slot_ui::fetch_choice_legends(ink);
+            let stop = slot_ui::fetch_legends(ink);
+            let [done, _] = prompt_legends(ink, "Done", "");
+            let skip = slot_ui::fetch_skip_legend(ink);
+            [up(cancel), up(pick), up(stop), up(done), up(skip)]
+        };
+        let legends = [set(footer_ink(false)), set(footer_ink(true))];
+        app.set_fetch_legends(legends);
     }
 
     fn upload_ground(&mut self, compositor: &mut Compositor) {
@@ -1000,7 +1021,8 @@ impl Frontend {
     }
 
     fn place_ui_faces(&mut self, compositor: &mut Compositor, faces: UiFaces) {
-        let mut cart = |f: CartFace| compositor.create_texture(f.w, f.h, &f.rgba);
+        let mut put = texture_writer(compositor, &mut self.menu_textures);
+        let mut cart = |f: CartFace| put(f.w, f.h, &f.rgba);
         let link_badges = faces.link_badges.into_iter().map(&mut cart).collect();
         let toasts = faces.toasts.into_iter().map(&mut cart).collect();
         let sockets = faces.sockets.into_iter().map(&mut cart).collect();
@@ -1010,7 +1032,7 @@ impl Frontend {
         let gb_chips = faces.gb_chips.into_iter().map(&mut cart).collect();
         let gb_blank = cart(faces.gb_blank_chip);
         let shadow = cart(faces.chip_shadow);
-        let mut up = |f: UndoFace| (compositor.create_texture(f.w, f.h, &f.rgba), f.w, f.h);
+        let mut up = |f: UndoFace| (put(f.w, f.h, &f.rgba), f.w, f.h);
         let lines = faces.shutdown.into_iter().map(&mut up).collect();
         let repair = faces.repair.into_iter().map(&mut up).collect();
         let reset = faces.reset.into_iter().map(&mut up).collect();
@@ -1250,6 +1272,10 @@ impl Frontend {
     }
 
     fn prepare(&mut self, compositor: &mut Compositor) -> bool {
+        set_language(self.session.app().language());
+        if self.language != self.session.app().language() {
+            self.refresh_language(compositor);
+        }
         compositor.set_blue_light(self.session.app().blue_light());
         compositor.set_dim(self.session.app().dim());
         compositor.set_saturation(self.session.app().saturation());
@@ -1475,7 +1501,7 @@ impl Frontend {
         }
         let faces = &mut self.rebuild_faces;
         let title = *faces.title.get_or_insert_with(|| {
-            let f = rebuild_title_face("Caching New Labels");
+            let f = rebuild_title_face(tr("Caching New Labels"));
             (compositor.create_texture(f.w, f.h, &f.rgba), f.w, f.h)
         });
         let done = rebuild.done();
@@ -1641,14 +1667,24 @@ fn link_legend_faces(ink: [u8; 3]) -> Vec<UndoFace> {
     link_button_legends(ink)
 }
 
-fn legend_faces(compositor: &mut Compositor, legend: &[(&str, &str)]) -> Vec<TexId> {
-    legend
-        .iter()
-        .map(|(key, label)| {
-            let f = hint_face(key, label);
-            compositor.create_texture(f.w, f.h, &f.rgba)
-        })
-        .collect()
+/// Replace a batch of cached faces in place, including when their sizes change.
+pub(crate) fn texture_writer<'a>(
+    compositor: &'a mut Compositor,
+    ids: &'a mut Vec<TexId>,
+) -> impl FnMut(u32, u32, &[u8]) -> TexId + 'a {
+    let mut next = 0;
+    move |w, h, rgba| {
+        let id = if let Some(&id) = ids.get(next) {
+            compositor.update_texture(id, w, h, rgba);
+            id
+        } else {
+            let id = compositor.create_texture(w, h, rgba);
+            ids.push(id);
+            id
+        };
+        next += 1;
+        id
+    }
 }
 
 struct UiFaces {
@@ -1703,9 +1739,9 @@ impl UiFaces {
                 .iter()
                 .map(|c| {
                     menu_face(match c {
-                        PowerChoice::Restart => "Restarting",
-                        PowerChoice::PowerOff => "Powering Down",
-                        PowerChoice::Repair => "Repairing SD Card",
+                        PowerChoice::Restart => tr("Restarting"),
+                        PowerChoice::PowerOff => tr("Powering Down"),
+                        PowerChoice::Repair => tr("Repairing SD Card"),
                     })
                 })
                 .collect(),
@@ -1716,7 +1752,7 @@ impl UiFaces {
             quick_pointer: quick_pointer_face(),
             quick_values: QuickValue::ALL
                 .iter()
-                .map(|v| [false, true].map(|lit| quick_value_face(v.text(), lit)))
+                .map(|v| [false, true].map(|lit| quick_value_face(tr(v.text()), lit)))
                 .collect(),
             quick_legend: quick_legend_faces(footer_ink(false)),
             quick_legend_light: quick_legend_faces(footer_ink(true)),
@@ -1745,33 +1781,39 @@ impl UiFaces {
             chip_shadow: chip_shadow_face(),
             core_legend: core_button_legends(footer_ink(false)),
             core_legend_light: core_button_legends(footer_ink(true)),
-            link_roles: LinkRow::ALL.iter().map(|r| menu_face(r.text())).collect(),
-            linked: menu_face("Linked"),
+            link_roles: LinkRow::ALL
+                .iter()
+                .map(|r| menu_face(tr(r.text())))
+                .collect(),
+            linked: menu_face(tr("Linked")),
             link_legend: link_legend_faces(footer_ink(false)),
             link_legend_light: link_legend_faces(footer_ink(true)),
-            link_steps: LinkStep::ALL.iter().map(|s| menu_face(s.line())).collect(),
+            link_steps: LinkStep::ALL
+                .iter()
+                .map(|s| menu_face(tr(s.line())))
+                .collect(),
             link_fails: LinkFail::SHOWN
                 .iter()
-                .map(|f| menu_face(f.line(LinkKind::Cable)))
+                .map(|f| menu_face(tr(f.line(LinkKind::Cable))))
                 .collect(),
             link_fails_wireless: LinkFail::SHOWN
                 .iter()
                 .map(|f| {
                     let line = f.line(LinkKind::Wireless);
-                    (line != f.line(LinkKind::Cable)).then(|| menu_face(line))
+                    (line != f.line(LinkKind::Cable)).then(|| menu_face(tr(line)))
                 })
                 .collect(),
             link_fail_hints: LinkFail::SHOWN
                 .iter()
-                .map(|f| f.hint().map(menu_detail_face))
+                .map(|f| f.hint().map(|t| menu_detail_face(tr(t))))
                 .collect(),
             toasts: Toast::all().into_iter().map(toast_face).collect(),
             update_legends: update_legends(footer_ink(false)),
             repair: {
                 let [not_now, repair] = repair_legends(footer_ink(false));
                 vec![
-                    menu_face("Repair the SD card?"),
-                    menu_detail_face("slot restarts when it is done."),
+                    menu_face(tr("Repair the SD card?")),
+                    menu_detail_face(tr("slot restarts when it is done.")),
                     not_now,
                     repair,
                 ]
@@ -1779,8 +1821,8 @@ impl UiFaces {
             delete: {
                 let [keep, delete] = delete_legends(footer_ink(false));
                 vec![
-                    menu_face("Delete this save state?"),
-                    menu_detail_face("It cannot be brought back."),
+                    menu_face(tr("Delete this save state?")),
+                    menu_detail_face(tr("It cannot be brought back.")),
                     keep,
                     delete,
                 ]
@@ -1788,10 +1830,10 @@ impl UiFaces {
             kid: {
                 let [cancel, on] = prompt_legends(footer_ink(false), "Cancel", "Turn On");
                 vec![
-                    menu_face("Turn on Kid Mode?"),
-                    menu_detail_face("Settings and editing lock."),
-                    menu_detail_face("To unlock, hold START, SELECT, L2 and R2"),
-                    menu_detail_face("while turning on."),
+                    menu_face(tr("Turn on Kid Mode?")),
+                    menu_detail_face(tr("Settings and editing lock.")),
+                    menu_detail_face(tr("To unlock, hold START, SELECT, L2 and R2")),
+                    menu_detail_face(tr("while turning on.")),
                     cancel,
                     on,
                 ]
@@ -1799,8 +1841,8 @@ impl UiFaces {
             delete_shot: {
                 let [keep, delete] = delete_legends(footer_ink(false));
                 vec![
-                    menu_face("Delete this screenshot?"),
-                    menu_detail_face("It cannot be brought back."),
+                    menu_face(tr("Delete this screenshot?")),
+                    menu_detail_face(tr("It cannot be brought back.")),
                     keep,
                     delete,
                 ]
@@ -1808,12 +1850,12 @@ impl UiFaces {
             reset: {
                 let [cancel, reset] = prompt_legends(footer_ink(false), "Cancel", "Reset");
                 vec![
-                    menu_face("Reset all controls?"),
-                    menu_detail_face("Every button goes back to its default."),
-                    menu_face("Reset all shortcuts?"),
-                    menu_detail_face("Every shortcut goes back to its default."),
-                    menu_face("Reset all shelf keys?"),
-                    menu_detail_face("Every shelf key goes back to its default."),
+                    menu_face(tr("Reset all controls?")),
+                    menu_detail_face(tr("Every button goes back to its default.")),
+                    menu_face(tr("Reset all shortcuts?")),
+                    menu_detail_face(tr("Every shortcut goes back to its default.")),
+                    menu_face(tr("Reset all shelf keys?")),
+                    menu_detail_face(tr("Every shelf key goes back to its default.")),
                     cancel,
                     reset,
                 ]
@@ -1968,8 +2010,8 @@ fn sync_gallery(app: &mut App, compositor: &mut Compositor, state: &mut Switcher
     let prompted = app.delete_shot_lines();
     if prompted != state.prompted {
         if let Some((title, detail)) = &prompted {
-            let t = menu_face(title);
-            let d = menu_detail_face(detail);
+            let t = menu_face(tr(title));
+            let d = menu_detail_face(tr(detail));
             let tid = upload_rgba(compositor, &mut state.prompt_title, t.w, t.h, &t.rgba);
             let did = upload_rgba(compositor, &mut state.prompt_detail, d.w, d.h, &d.rgba);
             app.set_delete_shot_text((tid, t.w, t.h), (did, d.w, d.h));
@@ -2191,7 +2233,11 @@ fn sync_game_bezel(app: &mut App, compositor: &mut Compositor, state: &mut Bezel
         .into_iter()
         .enumerate()
     {
-        let label = app.resolved_bezel(platform).label();
+        let pick = app.resolved_bezel(platform);
+        let label = match pick {
+            slot_store::BezelPick::File(_) => pick.label(),
+            _ => tr(&pick.label()).to_owned(),
+        };
         if state.labels[at] == label {
             continue;
         }
@@ -2488,7 +2534,11 @@ fn sync_wallpaper(app: &mut App, compositor: &mut Compositor, state: &mut Wallpa
     if app.quick_menu().is_none() {
         return;
     }
-    let label = app.resolved_wallpaper().label();
+    let pick = app.resolved_wallpaper();
+    let label = match pick {
+        slot_store::WallpaperPick::File(_) => pick.label(),
+        _ => tr(&pick.label()).to_owned(),
+    };
     if state.label == label {
         return;
     }
@@ -2591,24 +2641,20 @@ fn sync_invite(app: &mut App, compositor: &mut Compositor, state: &mut InviteSyn
     if state.shown.as_ref() == Some(&key) {
         return;
     }
-    let mut sprite = |f: slot_ui::UndoFace| Sprite {
-        tex: compositor.create_texture(f.w, f.h, &f.rgba),
-        w: f.w,
-        h: f.h,
-    };
-    let [card_sprite, not_now, join] = match state.statics {
-        Some(statics) => statics,
-        None => {
-            let [no, yes] = crate::invite_card::legend_faces();
-            let statics = [
-                sprite(crate::invite_card::card_face()),
-                sprite(no),
-                sprite(yes),
-            ];
-            state.statics = Some(statics);
-            statics
-        }
-    };
+    let [card_sprite, not_now, join] = *state.statics.get_or_insert_with(|| {
+        let mut put = texture_writer(compositor, &mut state.ids);
+        let mut sprite = |f: slot_ui::UndoFace| Sprite {
+            tex: put(f.w, f.h, &f.rgba),
+            w: f.w,
+            h: f.h,
+        };
+        let [no, yes] = crate::invite_card::legend_faces();
+        [
+            sprite(crate::invite_card::card_face()),
+            sprite(no),
+            sprite(yes),
+        ]
+    });
     let (one, two) = (
         crate::invite_card::line_one_face(&key.0),
         crate::invite_card::line_two_face(&key.1),
@@ -2670,7 +2716,7 @@ fn sync_quick_palette(app: &mut App, compositor: &mut Compositor, state: &mut Qu
     if app.in_game_menu().is_none() && app.quick_menu().is_none() {
         return;
     }
-    let text = app.gb_colors_label();
+    let text = tr(app.gb_colors_label());
     if text == state.shown {
         return;
     }
@@ -2761,13 +2807,13 @@ fn sync_update(app: &mut App, compositor: &mut Compositor, state: &mut UpdateTex
         return;
     };
     let title = match app.update_headline() {
-        true => slot_ui::headline_face(&title),
-        false => menu_face(&title),
+        true => slot_ui::headline_face(tr(&title)),
+        false => menu_face(tr(&title)),
     };
     let (tw, th) = (title.w, title.h);
     let mut faces = vec![(upload(compositor, &mut state.title, title), tw, th)];
     if !detail.is_empty() {
-        let detail = menu_detail_face(&detail);
+        let detail = menu_detail_face(tr(&detail));
         let (dw, dh) = (detail.w, detail.h);
         faces.push((upload(compositor, &mut state.detail, detail), dw, dh));
     }
@@ -2972,6 +3018,28 @@ fn upload_rgba(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn japanese_faces_include_localized_rows_values_and_prompts() {
+        set_language(slot_store::Language::Japanese);
+        let faces = UiFaces::build();
+        assert_eq!(
+            faces.quick_labels[QuickRow::System.index()][1].rgba,
+            quick_value_face("システム", true).rgba
+        );
+        assert_eq!(
+            faces.quick_values[QuickValue::Language.index()][1].rgba,
+            quick_value_face("日本語", true).rgba
+        );
+        assert_eq!(
+            faces.quick_values[QuickValue::Off.index()][0].rgba,
+            quick_value_face("オフ", false).rgba
+        );
+        assert_eq!(
+            faces.delete[0].rgba,
+            menu_face("このステートを削除しますか？").rgba
+        );
+    }
 
     #[test]
     fn toggling_stretch_does_not_change_the_bezel_key() {

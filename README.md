@@ -14,6 +14,12 @@ Has support for GBA, GBC, and GB titles only.
 
 ---
 
+## Language
+
+Choose **System → Language** and press left or right to switch between English and 日本語. In Japanese, the setting is **システム → 言語**. Japanese ROM names display in either language.
+
+Gamebit has a separate language picker on the login screen and in the header. See [Adding a language](crates/slot-ui/locales/README.md) for translation instructions.
+
 # What does it look like?
 
 <p align="center">

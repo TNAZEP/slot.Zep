@@ -185,9 +185,11 @@ pub fn is_hidden(p: &Path) -> bool {
 }
 
 pub fn clean_label(stem: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
     let mut bare = String::with_capacity(stem.len());
     let mut depth = 0u32;
-    for ch in stem.chars() {
+    // Compose decomposed kana and voicing marks for display only.
+    for ch in stem.nfc() {
         match ch {
             '(' | '[' => depth += 1,
             ')' | ']' => depth = depth.saturating_sub(1),

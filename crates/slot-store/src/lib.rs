@@ -17,6 +17,7 @@ mod gba;
 mod guides;
 pub mod header_index;
 pub mod ini;
+mod language;
 #[cfg(feature = "nds")]
 mod nds_header;
 pub mod overlay;
@@ -24,6 +25,7 @@ mod platform;
 mod ring;
 mod scan;
 mod shots;
+pub use language::Language;
 mod slot_state;
 mod stamp;
 mod zone;

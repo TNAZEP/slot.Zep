@@ -1,3 +1,4 @@
+use slot_ui::i18n::tr;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -1378,6 +1379,7 @@ impl App {
         app.root = Some(root.to_path_buf());
         app.loading = loading;
         app.state = read_slot_state(root);
+        slot_ui::i18n::set_language(app.state.language);
         let turbo_off = slot_store::legacy_turbo_off(root);
         app.give_wallpapers(root);
         tell_libc_the_zone(app.state.zone);
@@ -1724,7 +1726,7 @@ impl App {
     fn rack_name(&self, rack: Rack) -> &str {
         match rack {
             Rack::Collection(i) => &self.collections[i].name,
-            rack => rack.name(),
+            rack => tr(rack.name()),
         }
     }
 
@@ -1969,7 +1971,7 @@ impl App {
         if self.collections[i].games.is_empty() {
             self.delete_collection(i);
         }
-        self.say_collection(format!("Removed from {name}"));
+        self.say_collection(tr("Removed from {name}").replace("{name}", &name));
         self.note_shelf();
     }
 
@@ -2008,7 +2010,7 @@ impl App {
     fn choice_name(&self, c: crate::editing::Choice) -> &str {
         match c {
             crate::editing::Choice::Collection(i) => &self.collections[i].name,
-            crate::editing::Choice::New => "New Collection",
+            crate::editing::Choice::New => tr("New Collection"),
         }
     }
 
@@ -2259,9 +2261,9 @@ impl App {
 
     pub fn moving(&self) -> Option<String> {
         match self.edit.as_ref()? {
-            crate::editing::Edit::MovingGame { .. } => Some("Move".to_string()),
+            crate::editing::Edit::MovingGame { .. } => Some(tr("Move").to_string()),
             crate::editing::Edit::MovingCollection { row, at, .. } => {
-                Some(format!("Move {}", row[*at]))
+                Some(tr("Move {name}").replace("{name}", &row[*at]))
             }
             _ => None,
         }
@@ -2352,7 +2354,7 @@ impl App {
             Action::GbaDown(Btn::A) => {
                 return match self.picked() {
                     Some(Choice::New) => self.open_keyboard(
-                        "New Collection",
+                        tr("New Collection"),
                         None,
                         KeyboardFor::CollectionName,
                         slot_ui::Layout::General,
@@ -2471,8 +2473,10 @@ impl App {
             }
         }
         self.say_collection(match added.len() {
-            1 => format!("Added to {name}"),
-            n => format!("Added {n} to {name}"),
+            1 => tr("Added to {name}").replace("{name}", &name),
+            n => tr("Added {n} to {name}")
+                .replace("{n}", &n.to_string())
+                .replace("{name}", &name),
         });
         self.note_shelf();
     }
@@ -2499,13 +2503,13 @@ impl App {
                 .iter()
                 .any(|c| c.name.eq_ignore_ascii_case(&name));
             let why = match taken {
-                true => "Name already exists, use a different name",
-                false => "Name not allowed, use a different name",
+                true => tr("Name already exists, use a different name"),
+                false => tr("Name not allowed, use a different name"),
             };
             match self.keyboard.as_mut() {
                 Some((kb, _)) => kb.refuse(why),
                 None => self.open_keyboard(
-                    "New Collection",
+                    tr("New Collection"),
                     Some(why),
                     KeyboardFor::CollectionName,
                     slot_ui::Layout::General,
@@ -2857,6 +2861,10 @@ impl App {
         }
     }
 
+    pub fn language(&self) -> slot_store::Language {
+        self.state.language
+    }
+
     pub fn quick_value(&self, row: QuickRow) -> Option<QuickValue> {
         match row {
             QuickRow::Shader
@@ -2929,6 +2937,7 @@ impl App {
             } else {
                 QuickValue::Hide
             }),
+            QuickRow::Language => Some(QuickValue::Language),
             QuickRow::BatteryDisplay => Some(match self.state.battery_display {
                 BatteryDisplay::Both => QuickValue::Both,
                 BatteryDisplay::Icon => QuickValue::Icon,
@@ -3211,7 +3220,7 @@ impl App {
             .iter()
             .find(|(r, _)| self.rack_key(*r) == self.state.kid_shelf)
             .map(|(r, _)| self.rack_name(*r).to_string())
-            .unwrap_or_else(|| "All Games".to_string())
+            .unwrap_or_else(|| tr("All Games").to_string())
     }
 
     fn step_kid_mode(&mut self, right: bool) {
@@ -3267,7 +3276,7 @@ impl App {
     pub fn romm_texts(&self) -> [String; 4] {
         let host = self.romm.host();
         let server = match host.is_empty() {
-            true => "Not Set".to_string(),
+            true => tr("Not Set").to_string(),
             false if host.chars().count() > ROMM_HOST_SHOWN => {
                 let head: String = host.chars().take(ROMM_HOST_SHOWN - 3).collect();
                 format!("{head}...")
@@ -3275,13 +3284,13 @@ impl App {
             false => host.to_string(),
         };
         let row = match (self.romm.paired(), self.romm_online) {
-            (false, _) => "SETUP",
-            (true, true) => "ONLINE",
-            (true, false) => "OFFLINE",
+            (false, _) => tr("SETUP"),
+            (true, true) => tr("ONLINE"),
+            (true, false) => tr("OFFLINE"),
         }
         .to_string();
         let port = self.romm.port.map(|p| p.to_string()).unwrap_or_default();
-        let status = self.romm_note.clone().unwrap_or("Paired".to_string());
+        let status = tr(self.romm_note.as_deref().unwrap_or("Paired")).to_owned();
         [row, server, port, status]
     }
 
@@ -3414,7 +3423,7 @@ impl App {
 
     pub fn overlay_label(&self, platform: Platform) -> String {
         self.resolved_overlay(platform)
-            .map_or_else(|| "Off".to_string(), |e| e.name)
+            .map_or_else(|| tr("Off").to_string(), |e| e.name)
     }
 
     fn cycle_overlay(&mut self, platform: Platform, right: bool) {
@@ -4597,7 +4606,7 @@ impl App {
             .filter(|r| r.binds())
             .map(|r| self.bound_text(*r))
             .collect();
-        texts.push(RECORDING.to_string());
+        texts.push(tr(RECORDING).to_string());
         texts.sort();
         texts.dedup();
         texts
@@ -4619,7 +4628,7 @@ impl App {
                     return None;
                 }
                 let text = match self.capture_row() == Some(*r) {
-                    true => RECORDING.to_string(),
+                    true => tr(RECORDING).to_string(),
                     false => self.bound_text(*r),
                 };
                 self.binding_faces.get(&text).copied()
@@ -4628,7 +4637,7 @@ impl App {
     }
 
     fn bound_text(&self, row: QuickRow) -> String {
-        let text = Binding::text(self.binding_of(row));
+        let text = tr(&Binding::text(self.binding_of(row))).to_owned();
         match self.clash(row) {
             Some(_) => format!("{CLASH_MARK}{text}"),
             None => text,
@@ -6602,6 +6611,7 @@ impl App {
             | QuickRow::Recents
             | QuickRow::ShelfMode
             | QuickRow::ShowTitles
+            | QuickRow::Language
             | QuickRow::BatteryDisplay
             | QuickRow::KidMode
             | QuickRow::KidShelf
@@ -6896,6 +6906,11 @@ impl App {
                 s.blending_gb = s.blending_gb.step(&Blending::ALL, right);
             }
             QuickRow::Theme => s.appearance = s.appearance.toggle(),
+            QuickRow::Language => {
+                s.language = s.language.step(right);
+                slot_ui::i18n::set_language(s.language);
+                self.add_faces = None;
+            }
             QuickRow::BatteryDisplay => s.battery_display = s.battery_display.step(right),
             QuickRow::WallpaperTint => s.wallpaper_tint = s.wallpaper_tint.step(right),
             QuickRow::ScreenGeneral
@@ -10002,14 +10017,17 @@ impl App {
         use crate::editing::Edit;
         match self.edit.as_ref()? {
             Edit::Selecting { .. } => None,
-            Edit::Choosing { .. } => Some(("Add to which collection?".to_string(), false)),
+            Edit::Choosing { .. } => Some((tr("Add to which collection?").to_string(), false)),
             Edit::Removing {
                 collection, last, ..
             } => {
                 let name = &self.collections[*collection].name;
                 Some(match last {
-                    true => (format!("Remove last game from {name}?"), true),
-                    false => (format!("Remove from {name}?"), false),
+                    true => (
+                        tr("Remove last game from {name}?").replace("{name}", name),
+                        true,
+                    ),
+                    false => (tr("Remove from {name}?").replace("{name}", name), false),
                 })
             }
             Edit::MovingGame { .. } | Edit::MovingCollection { .. } => {
@@ -10030,7 +10048,7 @@ impl App {
         self.collections
             .iter()
             .map(|c| c.name.clone())
-            .chain(std::iter::once("New Collection".to_string()))
+            .chain(std::iter::once(tr("New Collection").to_string()))
             .collect()
     }
 
@@ -12830,40 +12848,45 @@ impl App {
     }
 
     pub fn fetch_art_lines(&self) -> Vec<String> {
-        let carts = |n: usize, one: &str, many: &str| match n {
-            1 => format!("1 cart {one}"),
-            n => format!("{n} carts {many}"),
+        let progress = |n: usize, total: usize| {
+            tr("{n} of {total}")
+                .replace("{n}", &n.to_string())
+                .replace("{total}", &total.to_string())
         };
         match &self.fetch_art {
             None => Vec::new(),
             Some(FetchArt::Choice { missing, .. }) => vec![
-                "Fetch Missing Art".into(),
-                carts(*missing, "has no art", "have no art"),
-                "Real Label".into(),
-                "Logo Only".into(),
+                tr("Fetch Missing Art").into(),
+                if *missing == 1 {
+                    tr("1 cart has no art").into()
+                } else {
+                    tr("{n} carts have no art").replace("{n}", &missing.to_string())
+                },
+                tr("Real Label").into(),
+                tr("Logo Only").into(),
             ],
             Some(FetchArt::Running(run)) if run.boxes => match (run.stopping, run.counted) {
-                (true, _) => vec!["Stopping".into()],
+                (true, _) => vec![tr("Stopping").into()],
                 (false, true) => vec![
-                    "Fetching Box Art".into(),
-                    format!("{} of {}", run.landed + run.missed.len(), run.total),
+                    tr("Fetching Box Art").into(),
+                    progress(run.landed + run.missed.len(), run.total),
                 ],
-                (false, false) if !self.wifi_up() => vec!["Connecting to Wi-Fi".into()],
-                (false, false) => vec!["Fetching Box Art".into()],
+                (false, false) if !self.wifi_up() => vec![tr("Connecting to Wi-Fi").into()],
+                (false, false) => vec![tr("Fetching Box Art").into()],
             },
             Some(FetchArt::Running(run)) => match &run.scene {
                 None if (run.skipping || run.closing.is_some()) && !run.stopping => vec![
-                    "Applying Labels".into(),
-                    format!("{} of {}", run.landed + run.missed.len(), run.total),
+                    tr("Applying Labels").into(),
+                    progress(run.landed + run.missed.len(), run.total),
                 ],
                 Some(scene) => vec![
-                    "Applying Labels".into(),
+                    tr("Applying Labels").into(),
                     slot_ui::clean_label(&scene.cart.stem),
-                    format!("{} of {}", scene.number, run.total.max(scene.number)),
+                    progress(scene.number, run.total.max(scene.number)),
                 ],
-                None if run.stopping => vec!["Stopping".into()],
-                None if !run.counted && !self.wifi_up() => vec!["Connecting to Wi-Fi".into()],
-                None => vec!["Fetching Art".into()],
+                None if run.stopping => vec![tr("Stopping").into()],
+                None if !run.counted && !self.wifi_up() => vec![tr("Connecting to Wi-Fi").into()],
+                None => vec![tr("Fetching Art").into()],
             },
             Some(FetchArt::Summary {
                 stopped,
@@ -12873,15 +12896,15 @@ impl App {
                 ..
             }) => {
                 let heading = match failed {
-                    Some(UpdateFail::Offline | UpdateFail::NoWifi) => "Wi-Fi Lost",
-                    Some(UpdateFail::Clock) => "Clock Not Set",
-                    Some(_) => "Stopped",
-                    None if *stopped => "Stopped",
-                    None => "All Done",
+                    Some(UpdateFail::Offline | UpdateFail::NoWifi) => tr("Wi-Fi Lost"),
+                    Some(UpdateFail::Clock) => tr("Clock Not Set"),
+                    Some(_) => tr("Stopped"),
+                    None if *stopped => tr("Stopped"),
+                    None => tr("All Done"),
                 };
-                let mut lines = vec![heading.into(), "Added".into(), landed.to_string()];
+                let mut lines = vec![heading.into(), tr("Added").into(), landed.to_string()];
                 if !missed.is_empty() {
-                    lines.push("No Art Found".into());
+                    lines.push(tr("No Art Found").into());
                     lines.push(missed.len().to_string());
                 }
                 lines
@@ -14129,7 +14152,7 @@ impl App {
             KeyboardFor::NetworkName if text.is_empty() => {}
             KeyboardFor::NetworkName => self.open_keyboard(
                 PASSWORD_TITLE,
-                Some(OPEN_HINT),
+                Some(tr(OPEN_HINT)),
                 KeyboardFor::Password {
                     ssid: text,
                     hidden: true,
@@ -14252,8 +14275,11 @@ impl App {
                     self.wifi_send(crate::wifi::Cmd::Forget(id));
                 }
                 let now = self.now();
-                self.hud
-                    .toast_saying(Toast::Forgotten, &format!("{ssid} was forgotten"), now);
+                self.hud.toast_saying(
+                    Toast::Forgotten,
+                    &tr("{name} was forgotten").replace("{name}", &ssid),
+                    now,
+                );
                 self.forgotten = Some(ssid.clone());
                 self.phase = Phase::Networks {
                     pick: crate::networks::NetPick::Name(ssid),
@@ -14274,7 +14300,9 @@ impl App {
 
     pub fn forget_prompt(&self) -> Option<String> {
         match (&self.phase, self.forget_prompt) {
-            (Phase::NetworkPage { ssid, .. }, true) => Some(format!("Forget {ssid}?")),
+            (Phase::NetworkPage { ssid, .. }, true) => {
+                Some(tr("Forget {ssid}?").replace("{ssid}", ssid))
+            }
             _ => None,
         }
     }
@@ -14448,11 +14476,11 @@ impl App {
 
     pub fn networks_value(&self) -> String {
         if self.state.wifi_off {
-            return "Off".into();
+            return tr("Off").into();
         }
         match &self.wifi().status.ssid {
             Some(ssid) if self.wifi_up() => ssid.clone(),
-            _ => "Not Connected".into(),
+            _ => tr("Not Connected").into(),
         }
     }
 
@@ -14495,7 +14523,7 @@ impl App {
             ),
             UpdateState::UpToDate => (
                 "slot is up to date".into(),
-                format!("{running} is the latest version."),
+                tr("{running} is the latest version.").replace("{running}", running),
             ),
             UpdateState::CheckFailed => (
                 "Could not fetch update info".into(),
@@ -15991,7 +16019,7 @@ impl App {
                 "It cannot be brought back.",
             ),
             n => (
-                format!("Delete {n} screenshots?"),
+                tr("Delete {n} screenshots?").replace("{n}", &n.to_string()),
                 "They cannot be brought back.",
             ),
         })

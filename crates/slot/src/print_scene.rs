@@ -398,7 +398,7 @@ pub fn print_art(job: PaperJob) -> Option<PrintArt> {
     let paper = match job {
         PaperJob::Code { modules, text } => receipt_face(&modules, &text),
         PaperJob::Blank(lines) => {
-            let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+            let lines: Vec<&str> = lines.iter().map(|s| slot_ui::i18n::tr(s)).collect();
             receipt_blank(&lines)
         }
     };
@@ -426,7 +426,11 @@ pub struct PrintArtWorker {
 
 impl PrintArtWorker {
     pub fn spawn(job: PaperJob) -> PrintArtWorker {
-        PrintArtWorker::spawn_with(move || print_art(job))
+        let language = slot_ui::i18n::language();
+        PrintArtWorker::spawn_with(move || {
+            slot_ui::i18n::set_language(language);
+            print_art(job)
+        })
     }
 
     pub fn spawn_with(build: impl FnOnce() -> Option<PrintArt> + Send + 'static) -> PrintArtWorker {

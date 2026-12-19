@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { clearCredentials } from '@/api/client'
+import LanguagePicker from '@/components/ui/LanguagePicker.vue'
 import Wordmark from '@/components/ui/Wordmark.vue'
 import { LogOut } from 'lucide-vue-next'
 
@@ -53,15 +54,18 @@ function goHome() {
           {{ $t(item.label) }}
         </RouterLink>
       </nav>
-      <button
-        type="button"
-        class="justify-self-end grid place-items-center cursor-pointer text-muted-foreground transition-colors hover:text-foreground"
-        :aria-label="$t('common.disconnect')"
-        :title="$t('common.disconnect')"
-        @click="disconnect"
-      >
-        <LogOut class="h-6 w-6" />
-      </button>
+      <div class="flex items-center justify-self-end gap-3">
+        <LanguagePicker />
+        <button
+          type="button"
+          class="justify-self-end grid place-items-center cursor-pointer text-muted-foreground transition-colors hover:text-foreground"
+          :aria-label="$t('common.disconnect')"
+          :title="$t('common.disconnect')"
+          @click="disconnect"
+        >
+          <LogOut class="h-6 w-6" />
+        </button>
+      </div>
     </div>
   </header>
 </template>

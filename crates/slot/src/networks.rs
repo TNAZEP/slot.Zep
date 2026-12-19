@@ -1,5 +1,6 @@
 use crate::update::signal_bars;
 use crate::wifi::{Failure, Phase, Saved, Scanned, Snapshot, State};
+use slot_ui::i18n::tr;
 
 pub const OTHER_NETWORK: &str = "Other Network";
 pub const ENTER_PASSWORD: &str = "Enter Password";
@@ -157,7 +158,7 @@ pub fn list_line(row: &NetRow, snap: &Snapshot) -> Line {
             } else {
                 None
             };
-            Line::plain(&s.ssid, value.map(str::to_string))
+            Line::plain(&s.ssid, value.map(|v| tr(v).to_string()))
         }
         NetRow::Nearby(n) => Line {
             label: n.ssid.clone(),
@@ -165,8 +166,8 @@ pub fn list_line(row: &NetRow, snap: &Snapshot) -> Line {
             lock: n.secured,
             bars: Some(signal_bars(n.signal)),
         },
-        NetRow::Other => Line::plain(OTHER_NETWORK, None),
-        NetRow::Scan => Line::plain(SCAN_NETWORKS, None),
+        NetRow::Other => Line::plain(tr(OTHER_NETWORK), None),
+        NetRow::Scan => Line::plain(tr(SCAN_NETWORKS), None),
     }
 }
 
@@ -263,5 +264,5 @@ pub fn page_line(row: PageRow, snap: &Snapshot, ssid: &str, off: bool) -> Line {
             .map(|s| if s.auto_join { "On" } else { "Off" }.to_string()),
         _ => None,
     };
-    Line::plain(row.label(), value)
+    Line::plain(tr(row.label()), value.map(|v| tr(&v).to_owned()))
 }

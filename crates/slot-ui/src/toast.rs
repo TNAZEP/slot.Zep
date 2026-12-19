@@ -136,10 +136,13 @@ impl Toast {
     pub fn text(self) -> String {
         match self {
             Toast::Duplicate(row) if row.game_button().is_some() => {
-                format!("Same as Console {}", row.label())
+                crate::i18n::tr("Same as Console {key}")
+                    .replace("{key}", crate::i18n::tr(row.label()))
             }
-            Toast::Duplicate(row) => format!("Same as {}", row.label()),
-            other => other.fixed_text().to_string(),
+            Toast::Duplicate(row) => {
+                crate::i18n::tr("Same as {key}").replace("{key}", crate::i18n::tr(row.label()))
+            }
+            other => crate::i18n::tr(other.fixed_text()).to_string(),
         }
     }
 
@@ -304,7 +307,14 @@ pub fn toast_face_text(toast: Toast, said: &str) -> CartFace {
         None => (text::coverage(s.w, tall, &layout), 0..0),
     };
     if let Some(detail) = toast.detail() {
-        let layout = text::fit(font, detail, s.w as f32, 1, DETAIL_PX, DETAIL_PX);
+        let layout = text::fit(
+            font,
+            crate::i18n::tr(detail),
+            s.w as f32,
+            1,
+            DETAIL_PX,
+            DETAIL_PX,
+        );
         cov.extend(text::coverage(s.w, DETAIL_H, &layout));
     }
     if tinted.is_empty() || toast.icon() != Some(Icon::Alert) {

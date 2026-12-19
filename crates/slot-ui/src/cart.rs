@@ -337,6 +337,9 @@ pub fn text_label(cart: &Cart, colour: [u8; 3]) -> Vec<u8> {
 }
 
 fn hand_parts(s: &Spec, cart: &Cart) -> Option<(CartFace, crate::hand::Written)> {
+    if label_text(cart).chars().any(text::japanese) {
+        return None;
+    }
     let font = crate::hand::hand_font()?;
     let face = shell_face_of(s, &shell_for(cart), true);
     let (lx, ly, lw, lh) = s.label;
@@ -369,7 +372,9 @@ pub fn writes_by_hand(cart: &Cart) -> bool {
     if cart.platform == Platform::Nds {
         return false;
     }
-    cart.label.is_none() && crate::hand::hand_font().is_some()
+    cart.label.is_none()
+        && !label_text(cart).chars().any(text::japanese)
+        && crate::hand::hand_font().is_some()
 }
 
 pub struct HandReveal {

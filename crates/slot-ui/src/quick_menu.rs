@@ -144,12 +144,13 @@ pub enum QuickRow {
     GbOverlay,
     GbcOverlay,
     Overlay,
+    Language,
     BatteryDisplay,
     System,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 135 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 136 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -285,6 +286,7 @@ impl QuickRow {
         QuickRow::GbOverlay,
         QuickRow::GbcOverlay,
         QuickRow::Overlay,
+        QuickRow::Language,
         QuickRow::BatteryDisplay,
         QuickRow::System,
     ];
@@ -309,11 +311,12 @@ impl QuickRow {
         QuickRow::KidShelf,
     ];
 
-    pub const SYSTEM: [QuickRow; 7] = [
+    pub const SYSTEM: [QuickRow; 8] = [
         QuickRow::Wifi,
         QuickRow::DateTime,
         QuickRow::Nickname,
         QuickRow::LidOff,
+        QuickRow::Language,
         QuickRow::BatteryDisplay,
         QuickRow::CheckUpdates,
         QuickRow::About,
@@ -551,6 +554,7 @@ impl QuickRow {
             QuickRow::Wifi
             | QuickRow::DateTime
             | QuickRow::LidOff
+            | QuickRow::Language
             | QuickRow::BatteryDisplay
             | QuickRow::CheckUpdates
             | QuickRow::About
@@ -727,6 +731,7 @@ impl QuickRow {
             QuickRow::ExitGame => "Exit Game",
             QuickRow::General => "Shelf",
             QuickRow::System => "System",
+            QuickRow::Language => "Language",
             QuickRow::BatteryDisplay => "Battery Display",
             QuickRow::LidOff => "Lid Power Off",
             QuickRow::KidMode => "Kid Mode",
@@ -998,10 +1003,11 @@ pub enum QuickValue {
     Both,
     Icon,
     Percentage,
+    Language,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 57] = [
+    pub const ALL: [QuickValue; 58] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1059,6 +1065,7 @@ impl QuickValue {
         QuickValue::Both,
         QuickValue::Icon,
         QuickValue::Percentage,
+        QuickValue::Language,
     ];
 
     pub const LEVELS: [QuickValue; 16] = [
@@ -1117,6 +1124,7 @@ impl QuickValue {
             QuickValue::Shelves => "Shelves",
             QuickValue::Both => "Both",
             QuickValue::Icon => "Icon",
+            QuickValue::Language => crate::i18n::language().name(),
             QuickValue::Percentage => "Percentage",
             QuickValue::Low => "25%",
             QuickValue::Medium => "45%",
@@ -1216,7 +1224,12 @@ const WARNING_PX: f32 = 22.0;
 const WARNING_GAP: u32 = 10;
 
 pub fn quick_label_face(row: QuickRow, lit: bool) -> UndoFace {
-    quick_text_face(row.label(), if lit { MENU_INK } else { DIM_INK })
+    let label = if row == QuickRow::GameSelect {
+        row.label()
+    } else {
+        crate::i18n::tr(row.label())
+    };
+    quick_text_face(label, if lit { MENU_INK } else { DIM_INK })
 }
 
 fn cap_centre(label: &fontdue::Font, h: u32) -> f32 {
@@ -1361,7 +1374,7 @@ pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
 pub fn add_legend(ink: [u8; 3], n: usize) -> UndoFace {
     with_hint(
         button_face(ButtonLegend::Start),
-        &format!("Add {n}"),
+        &crate::i18n::tr("Add {n}").replace("{n}", &n.to_string()),
         Some(ink),
         false,
     )
@@ -1379,7 +1392,14 @@ pub fn quick_description_face(lines: &[&str]) -> UndoFace {
     let faces: Vec<(Vec<u8>, u32)> = lines
         .iter()
         .map(|line| {
-            let layout = text::fit(font, line, OUT_W as f32, 1, DESCRIPTION_PX, DESCRIPTION_PX);
+            let layout = text::fit(
+                font,
+                crate::i18n::tr(line),
+                OUT_W as f32,
+                1,
+                DESCRIPTION_PX,
+                DESCRIPTION_PX,
+            );
             let w = text::line_width(font, &layout.lines[0], layout.px, layout.tracking).ceil()
                 as u32
                 + 2;

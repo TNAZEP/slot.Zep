@@ -1,4 +1,5 @@
 use slot_store::{Outline, Platform, ShellChoice, ShellFinish};
+use slot_ui::i18n::tr;
 use slot_ui::palette::{chip_grid, Chip};
 use slot_ui::{shell_presets, GB_CART_H, GB_CART_W};
 
@@ -538,6 +539,17 @@ pub fn view(s: &Studio, canvas_w: f32) -> View {
             pos,
             ..
         } => hex(target, digits, pos, l.edge, right, &mut items),
+    }
+    for item in &mut items {
+        if let Item::Text { text, .. } = item {
+            let translated = match text.as_str() {
+                "Clear" => slot_ui::i18n::tr_key("shell.clear", text),
+                _ => tr(text),
+            };
+            if translated != text {
+                *text = translated.to_owned();
+            }
+        }
     }
     View { items, closed_bar }
 }

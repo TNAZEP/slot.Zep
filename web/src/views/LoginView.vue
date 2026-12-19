@@ -4,6 +4,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { setCredentials, clearCredentials, getTags, PIN_KEY } from '@/api/client'
 import { pinFromSearch, normalizePin, pinComplete, PIN_LENGTH } from '@/lib/pin'
 import Card from '@/components/ui/Card.vue'
+import LanguagePicker from '@/components/ui/LanguagePicker.vue'
 import Wordmark from '@/components/ui/Wordmark.vue'
 
 const router = useRouter()
@@ -144,6 +145,7 @@ function onDigitPaste(event: ClipboardEvent) {
           />
         </div>
       </div>
+      <LanguagePicker class="mx-auto block" />
     </Card>
   </div>
 </template>

@@ -1992,3 +1992,18 @@ fn battery_display_steps_through_its_three_choices_and_is_saved() {
         Some(QuickValue::Percentage)
     );
 }
+
+#[test]
+fn language_switches_in_system_and_survives_reload() {
+    use slot_store::Language;
+    let (d, mut a, _) = on_carousel();
+    assert_eq!(a.language(), Language::English);
+    open_at(&mut a, QuickRow::Language);
+    press(&mut a, Btn::Right);
+    assert_eq!(a.language(), Language::Japanese);
+    assert_eq!(a.quick_value(QuickRow::Language).unwrap().text(), "日本語");
+    assert_eq!(slot_ui::i18n::tr("Settings"), "設定");
+    assert_eq!(read_slot_state(d.path()).language, Language::Japanese);
+    press(&mut a, Btn::Left);
+    assert_eq!(read_slot_state(d.path()).language, Language::English);
+}

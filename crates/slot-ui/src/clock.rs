@@ -68,7 +68,11 @@ fn month_name(month: i64) -> &'static str {
 
 pub fn date_time_text(secs: i64, clock_24h: bool) -> String {
     let (_, month, day) = civil_from_days(secs.div_euclid(DAY));
-    format!("{} {day} {}", month_name(month), time_text(secs, clock_24h))
+    let time = time_text(secs, clock_24h);
+    match crate::i18n::language() {
+        slot_store::Language::Japanese => format!("{month}月{day}日 {time}"),
+        _ => format!("{} {day} {time}", month_name(month)),
+    }
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -220,7 +224,10 @@ impl ClockPicker {
 
     fn parts(&self) -> &'static [Part] {
         match (self.row(), self.clock_24h) {
-            (ClockRow::Date, _) => &[Part::Month, Part::Day, Part::Year],
+            (ClockRow::Date, _) => match crate::i18n::language() {
+                slot_store::Language::Japanese => &[Part::Year, Part::Month, Part::Day],
+                _ => &[Part::Month, Part::Day, Part::Year],
+            },
             (ClockRow::Time, true) => &[Part::Hour, Part::Minute],
             (ClockRow::Time, false) => &[Part::Hour, Part::Minute, Part::Meridiem],
             _ => &[],
@@ -340,6 +347,14 @@ impl ClockPicker {
                 }
                 .into(),
             )],
+            ClockRow::Date if crate::i18n::language() == slot_store::Language::Japanese => vec![
+                (Some(Part::Year), self.year.to_string()),
+                (None, "年".into()),
+                (Some(Part::Month), self.month.to_string()),
+                (None, "月".into()),
+                (Some(Part::Day), self.day.to_string()),
+                (None, "日".into()),
+            ],
             ClockRow::Date => vec![
                 (Some(Part::Month), month_name(self.month).into()),
                 (None, " ".into()),
@@ -384,7 +399,8 @@ impl ClockPicker {
     }
 
     pub fn faces(&self) -> ClockFaceSet {
-        let pair = |text: &str| [false, true].map(|lit| quick_value_face(text, lit));
+        let pair =
+            |text: &str| [false, true].map(|lit| quick_value_face(crate::i18n::tr(text), lit));
         if self.choosing.is_some() {
             let (start, len, _) = self.window();
             let at = self.secs();

@@ -1,4 +1,5 @@
 export default {
+  language: 'Language',
   cancel: 'Cancel',
   save: 'Save',
   delete: 'Delete',

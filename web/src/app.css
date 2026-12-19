@@ -7,6 +7,13 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "M PLUS 1p";
+  src: url("../../crates/slot-ui/assets/MPLUS1p-Medium.ttf") format("truetype");
+  font-display: swap;
+  unicode-range: U+3000-30FF, U+31F0-31FF, U+3400-9FFF, U+F900-FAFF, U+FF01-FFEF;
+}
+
 @theme {
   --color-background: #1b1b21;
   --color-foreground: #f4f5f9;
@@ -37,11 +44,11 @@ html {
 
 body {
   @apply bg-background text-foreground antialiased;
-  font-family: Inter, system-ui, -apple-system, sans-serif;
+  font-family: Inter, system-ui, -apple-system, "M PLUS 1p", sans-serif;
 }
 
 .slot-label {
-  font-family: "Slot Label", Inter, system-ui, sans-serif;
+  font-family: "Slot Label", Inter, system-ui, "M PLUS 1p", sans-serif;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;

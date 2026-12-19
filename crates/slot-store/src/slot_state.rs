@@ -467,6 +467,7 @@ pub struct SlotState {
     pub wallpapers_given: bool,
     pub show_recents: bool,
     pub show_titles: bool,
+    pub language: crate::Language,
     pub battery_display: BatteryDisplay,
     pub wifi_off: bool,
     pub nickname: String,
@@ -656,6 +657,7 @@ impl Default for SlotState {
             wallpapers_given: false,
             show_recents: false,
             show_titles: false,
+            language: crate::Language::default(),
             battery_display: BatteryDisplay::Both,
             wifi_off: false,
             nickname: String::new(),
@@ -785,6 +787,7 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     text.push_str(&format!("wallpapers_given={}\n", s.wallpapers_given as u8));
     text.push_str(&format!("show_recents={}\n", s.show_recents as u8));
     text.push_str(&format!("show_titles={}\n", s.show_titles as u8));
+    text.push_str(&format!("language={}\n", s.language.key()));
     text.push_str(&format!("battery_display={}\n", s.battery_display.key()));
     if s.wifi_off {
         text.push_str("wifi_off=1\n");
@@ -897,6 +900,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut wallpaper_tint = None;
     let mut show_recents = None;
     let mut show_titles = None;
+    let mut language = None;
     let mut battery_display = None;
     let mut wifi_off = None;
     let mut nickname = None;
@@ -967,6 +971,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "wallpaper_tint" => wallpaper_tint = WallpaperTint::parse(value),
             "show_recents" => show_recents = flag(value),
             "show_titles" => show_titles = flag(value),
+            "language" => language = crate::Language::parse(value),
             "battery_display" => battery_display = BatteryDisplay::parse(value),
             "wifi_off" => wifi_off = flag(value),
             "nickname" => nickname = Some(value.to_string()),
@@ -1050,6 +1055,7 @@ fn parse(text: &str) -> Option<SlotState> {
         wallpapers_given: wallpapers_given.unwrap_or(fallback.wallpapers_given),
         show_recents: show_recents.unwrap_or(fallback.show_recents),
         show_titles: show_titles.unwrap_or(fallback.show_titles),
+        language: language.unwrap_or_default(),
         battery_display: battery_display.unwrap_or(fallback.battery_display),
         wifi_off: wifi_off.unwrap_or(fallback.wifi_off),
         nickname: nickname.unwrap_or_default(),

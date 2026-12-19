@@ -1,0 +1,55 @@
+export default {
+  loadFailed: 'ゲームを読み込めませんでした',
+  retry: '再試行',
+
+  tabGameFiles: 'ゲームファイル',
+  tabSaves: 'セーブデータ',
+  tabSaveStates: 'セーブステート',
+  tabGuides: 'ガイド',
+
+  customLabel: 'カスタムラベル',
+  fetchLabel: 'ラベルを取得',
+  fetchReplaceTitle: '現在のラベルを置き換えますか？',
+  fetchReplace: '置き換える',
+  fetchingLabel: 'ラベルを取得中…',
+  fetchedLabel: 'ラベルを取得しました',
+  fetchNoLabel: 'このゲームのラベルが見つかりません',
+  fetchFailed: '画像サーバーに接続できませんでした',
+  replace: '置き換える',
+  removeArt: 'ラベルを削除',
+  artUploadFailed: 'ラベルのアップロードに失敗しました',
+  artDeleteFailed: 'ラベルを削除できませんでした',
+  deleteBoxArtTitle: 'ラベルを削除しますか？',
+
+  deleteGameFailed: 'ゲームを削除できませんでした',
+  staleList: '本体のゲーム一覧が変更されたため、削除しませんでした。一覧に戻って再試行してください。',
+  renameGameFailed: 'ゲーム名を変更できませんでした',
+
+  deleteGameTitle: 'ゲームを削除しますか？',
+  deleteGameBody: '「{name}」をライブラリから削除します。',
+  deleteGamePurgeLabel: 'セーブデータ、セーブステート、ラベル、ガイドも削除する',
+  deleting: '削除中…',
+
+  loadRomsFailed: 'ROMファイルを読み込めませんでした',
+  noRoms: 'ROMファイルがありません。',
+  downloadFailed: 'ダウンロードに失敗しました',
+
+  loadSavesFailed: 'セーブデータを読み込めませんでした',
+  uploadFailed: 'アップロードに失敗しました',
+  deleteFailed: '削除に失敗しました',
+  noSaves: 'セーブデータがありません。',
+  deleteFileTitle: '「{name}」を削除しますか？',
+
+  loadStatesFailed: 'セーブステートを読み込めませんでした',
+  noStates: 'セーブステートがありません。',
+  noPreview: 'プレビューなし',
+  resumeState: '再開用ステート',
+  deleteStateTitle: 'このセーブステートを削除しますか？',
+  deleteResumeTitle: '再開用ステートを削除しますか？',
+  deleteResumeBody: '次回はゲームを最初から起動します。',
+  stateDeleteFailed: '削除に失敗しました',
+
+  loadGuidesFailed: 'ガイドを読み込めませんでした',
+  noGuides: 'ガイドがありません。.txtファイルをアップロードしてください。',
+  guidesTxtOnly: 'ガイドには.txtファイルを使用してください。',
+}

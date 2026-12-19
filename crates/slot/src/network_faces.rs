@@ -1,3 +1,4 @@
+use slot_ui::i18n::tr;
 use std::collections::HashMap;
 
 use slot_gfx::{Compositor, TexId};
@@ -37,7 +38,8 @@ pub struct NetworkSync {
     spare: Vec<TexId>,
     shown: Option<(Vec<Line>, Option<&'static str>)>,
     messages: Vec<(&'static str, NetFace)>,
-    statics: bool,
+    statics: Option<slot_store::Language>,
+    static_ids: Vec<TexId>,
     forget: Vec<(TexId, u32, u32)>,
     forget_for: Option<String>,
     pool: Vec<TexId>,
@@ -73,8 +75,10 @@ impl NetworkSync {
         let Some(screen) = app.network_screen() else {
             return;
         };
-        if !self.statics {
-            self.statics = true;
+        if self.statics != Some(app.language()) {
+            self.statics = Some(app.language());
+            self.shown = None;
+            self.forget_for = None;
             self.load_statics(app, compositor);
         }
         let prompt = app.forget_prompt();
@@ -132,9 +136,10 @@ impl NetworkSync {
     }
 
     fn load_statics(&mut self, app: &mut App, compositor: &mut Compositor) {
-        let mut up = |f: &UndoFace| (compositor.create_texture(f.w, f.h, &f.rgba), f.w, f.h);
+        let mut put = crate::frontend::texture_writer(compositor, &mut self.static_ids);
+        let mut up = |f: &UndoFace| (put(f.w, f.h, &f.rgba), f.w, f.h);
         self.messages = [WIFI_OFF_MESSAGE, SCANNING_MESSAGE]
-            .map(|m| (m, up(&menu_detail_face(m))))
+            .map(|m| (m, up(&menu_detail_face(tr(m)))))
             .to_vec();
         app.set_network_icons(NetIcons {
             bars: [0, 1, 2, 3].map(|n| [false, true].map(|l| up(&net_bars_face(n, l)))),
@@ -167,7 +172,10 @@ impl NetworkSync {
             forget: word("Forget"),
         });
         let [no, yes] = prompt_legends(footer_ink(false), "Cancel", "Forget");
-        self.forget = [menu_face("Forget"), no, yes].iter().map(&mut up).collect();
+        self.forget = [menu_face(tr("Forget")), no, yes]
+            .iter()
+            .map(&mut up)
+            .collect();
         app.set_forget_faces(self.forget.clone());
     }
 
@@ -181,8 +189,10 @@ impl NetworkSync {
             app.set_pair_faces(None);
             return;
         };
-        if !self.statics {
-            self.statics = true;
+        if self.statics != Some(app.language()) {
+            self.statics = Some(app.language());
+            self.shown = None;
+            self.forget_for = None;
             self.load_statics(app, compositor);
         }
         let mut at = 0;
@@ -218,7 +228,7 @@ impl NetworkSync {
             .lines
             .iter()
             .filter(|(_, text)| !text.is_empty())
-            .map(|(slot, text)| (*slot, up(&pair_face(text, *slot, max_w))))
+            .map(|(slot, text)| (*slot, up(&pair_face(tr(text), *slot, max_w))))
             .collect();
         app.set_pair_faces(Some(PairFaces { qr, lines }));
         self.pair = Some(now);
@@ -248,7 +258,10 @@ impl NetworkSync {
         let (Some(name), Some(tex)) = (name, app.toast_tex(Toast::Forgotten)) else {
             return;
         };
-        let face = toast_face_text(Toast::Forgotten, &format!("{name} was forgotten"));
+        let face = toast_face_text(
+            Toast::Forgotten,
+            &tr("{name} was forgotten").replace("{name}", name),
+        );
         compositor.update_texture(tex, face.w, face.h, &face.rgba);
     }
 

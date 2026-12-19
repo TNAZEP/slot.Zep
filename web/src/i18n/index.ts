@@ -1,20 +1,25 @@
 import { createI18n } from 'vue-i18n'
-import common from './en/common'
-import dashboard from './en/dashboard'
-import tools from './en/tools'
-import login from './en/login'
-import platform from './en/platform'
-import game from './en/game'
-import browse from './en/browse'
-import dialogs from './en/dialogs'
-import fileSlot from './en/fileSlot'
+import en from './en'
+import ja from './ja'
 
-const en = { common, dashboard, tools, login, platform, game, browse, dialogs, fileSlot }
+const messages = { en, ja } satisfies Record<string, typeof en>
+export const languages = { en: 'English', ja: '日本語' } satisfies Record<keyof typeof messages, string>
+const preference = 'slot.language'
+
+function savedLanguage(): keyof typeof messages {
+  const value = localStorage.getItem(preference)
+  return value && Object.keys(messages).includes(value) ? value as keyof typeof messages : 'en'
+}
 
 export const i18n = createI18n({
   legacy: false,
   globalInjection: true,
-  locale: 'en',
+  locale: savedLanguage(),
   fallbackLocale: 'en',
-  messages: { en },
+  messages,
 })
+
+export function applyLanguage(locale: string) {
+  document.documentElement.lang = locale
+  localStorage.setItem(preference, locale)
+}

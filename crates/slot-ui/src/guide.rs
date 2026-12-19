@@ -511,7 +511,7 @@ pub fn guide_help_face() -> UndoFace {
 pub(crate) fn help_rows_face(rows: Vec<(UndoFace, &str)>) -> UndoFace {
     let rows: Vec<(UndoFace, UndoFace)> = rows
         .into_iter()
-        .map(|(art, label)| (art, quick_text_face(label, MENU_INK)))
+        .map(|(art, label)| (art, quick_text_face(crate::i18n::tr(label), MENU_INK)))
         .collect();
     let art_w = rows.iter().map(|(a, _)| a.w).max().unwrap_or(0);
     let label_w = rows.iter().map(|(_, l)| l.w - MENU_PAD).max().unwrap_or(0);

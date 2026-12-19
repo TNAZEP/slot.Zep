@@ -4,6 +4,26 @@ use fontdue::{Font, FontSettings};
 
 const LABEL_TTF: &[u8] = include_bytes!("../assets/label.ttf");
 
+// Choose per glyph, independently of the UI locale. Keep the larger font lazy
+// so English-only libraries pay no parsing or glyph allocation cost.
+pub(crate) fn glyph_font(font: &Font, ch: char) -> &Font {
+    if font.has_glyph(ch) {
+        return font;
+    }
+    static JP: OnceLock<Font> = OnceLock::new();
+    JP.get_or_init(|| {
+        Font::from_bytes(
+            include_bytes!("../assets/MPLUS1p-Medium.ttf") as &[u8],
+            FontSettings::default(),
+        )
+        .expect("bundled M PLUS font")
+    })
+}
+
+pub(crate) fn japanese(ch: char) -> bool {
+    matches!(ch as u32, 0x3000..=0x30ff | 0x31f0..=0x31ff | 0x3400..=0x9fff | 0xf900..=0xfaff | 0xff01..=0xffef)
+}
+
 pub struct Layout {
     pub lines: Vec<String>,
     pub px: f32,
@@ -69,6 +89,9 @@ pub fn fit_box(
 
 pub fn fit_even(font: &Font, text: &str, max_w: f32, max_px: f32, min_px: f32) -> Layout {
     let upper = text.to_uppercase();
+    if upper.chars().any(japanese) {
+        return fit(font, text, max_w, 2, max_px, min_px);
+    }
     let words: Vec<&str> = upper.split_whitespace().collect();
     let mut px = max_px;
     while px >= min_px {
@@ -151,7 +174,7 @@ fn coverage_from(dst_w: u32, dst_h: u32, layout: &Layout, left: Option<f32>) -> 
             (dst_w as f32 - line_width(font, line, layout.px, layout.tracking)) / 2.0
         });
         for ch in line.chars() {
-            let (m, cov) = font.rasterize(ch, layout.px);
+            let (m, cov) = glyph_font(font, ch).rasterize(ch, layout.px);
             stamp(
                 &mut out,
                 dst_w,
@@ -180,7 +203,7 @@ pub fn line_width(font: &Font, line: &str, px: f32, tracking: f32) -> f32 {
     let mut w = 0.0;
     let mut n = 0;
     for ch in line.chars() {
-        w += font.metrics(ch, px).advance_width;
+        w += glyph_font(font, ch).metrics(ch, px).advance_width;
         n += 1;
     }
     w + tracking * (n as f32 - 1.0).max(0.0)
@@ -201,7 +224,7 @@ fn wrap(
     let mut lines: Vec<String> = Vec::new();
     let mut line = String::new();
     for word in text.split_whitespace() {
-        let parts = if break_words {
+        let parts = if break_words || word.chars().any(japanese) {
             break_word(font, word, px, tracking, max_w)
         } else {
             vec![word.to_string()]
