@@ -1,6 +1,6 @@
 # Adding a language
 
-The handheld saves a language code in `Config/slot.state`. Missing or unknown codes select English. Open **System → Language** and press left or right to change the language. Gamebit stores its own preference in the browser.
+The handheld saves a language code in `Config/slot.state`. Missing or unknown codes select English. Open **General → Language** and press left or right to change the language. Gamebit stores its own preference in the browser.
 
 ## Handheld
 

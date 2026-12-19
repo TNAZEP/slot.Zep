@@ -323,7 +323,7 @@
   "Gamebit failed": "Gamebitでエラーが発生しました",
   "Gamebit has stopped.": "Gamebitが停止しました。",
   "Could not join Wi-Fi": "Wi-Fiに接続できません",
-  "Check Wi-Fi in the System menu.": "システム設定のWi-Fiを確認してください。",
+  "Check Wi-Fi in the General menu.": "全般設定のWi-Fiを確認してください。",
   "Could not connect": "接続できません",
   "Check the network has internet access.": "インターネット接続を確認してください。",
   "Could not check for updates": "更新を確認できません",
