@@ -92,7 +92,7 @@ pub fn parse_release(json: &str, device: Device) -> Result<Release, UpdateFail> 
         Device::RgDsPlus => &channel["rgdsplus"],
     };
     let zip = asset["zip"].as_str().ok_or(UpdateFail::Bad)?;
-    if parts(&version).is_none()
+    if slot_parts(&version).is_none()
         || tag != format!("v{version}")
         || zip != format!("slot-v{version}-{}.zip", device.zip_suffix())
     {
@@ -152,8 +152,32 @@ fn parts(v: &str) -> Option<Vec<u64>> {
     v.split('.').map(|p| p.parse().ok()).collect()
 }
 
+// Keep BaseOS validation on plain dotted versions. Slot also accepts YY.MM_VV.
+fn slot_parts(v: &str) -> Option<Vec<u64>> {
+    let Some((month, sequence)) = v.split_once('_') else {
+        return parts(v);
+    };
+    let (yy, mm) = month.split_once('.')?;
+    if yy.len() != 2
+        || mm.len() != 2
+        || sequence.len() < 2
+        || (sequence.len() > 2 && sequence.starts_with('0'))
+        || ![yy, mm, sequence]
+            .iter()
+            .all(|s| s.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return None;
+    }
+    let month = mm.parse().ok()?;
+    let number = sequence.parse().ok()?;
+    if !(1..=12).contains(&month) || number == 0 {
+        return None;
+    }
+    Some(vec![yy.parse().ok()?, month, number])
+}
+
 pub fn newer(release: &str, running: &str) -> bool {
-    match (parts(release), parts(running)) {
+    match (slot_parts(release), slot_parts(running)) {
         (Some(r), Some(c)) => r > c,
         _ => false,
     }

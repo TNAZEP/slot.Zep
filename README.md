@@ -8,9 +8,9 @@
 
 This independent fork adds Japanese localization. [Download the latest RG SP build](https://github.com/TNAZEP/slot.Zep/releases/latest) or [check the build status](https://github.com/TNAZEP/slot.Zep/actions/workflows/release.yml).
 
-**Switching from official slot or an earlier localization build** requires one manual update. Back up your card, extract the H700 ZIP and replace the card's `System` folder with the one inside `slot-v…/`. For versions before 1.4.0, merge the folders to preserve legacy settings. Then use **Tools → Check for Updates** to get future slot.Zep releases. BaseOS packages still come from the official BaseOS project.
+**Switching from official slot or slot.Zep 1.17.0.2 or earlier** requires one manual update. Older builds cannot read the new version format. Back up your card, extract the H700 ZIP and replace the card's `System` folder with the one inside `slot-v…/`. For versions before 1.4.0, merge the folders to preserve legacy settings. Then use **Tools → Check for Updates** to get future slot.Zep releases. BaseOS packages still come from the official BaseOS project.
 
-Each push to `main` builds its tip. A successful build of the current tip publishes a ZIP and `versions.json` to GitHub Releases. The fourth version number is the workflow run number. These automated builds may be untested on hardware.
+Each push to `main` builds its tip. A successful build of the current tip publishes a ZIP and `versions.json` to GitHub Releases. Release names follow `slot.Zep YY.MM_VV`. The year and month use Japan time when the build selects its version. The counter starts at `01` each month and advances from the highest existing release tag for that month. For example, `26.12_01` is followed by `26.12_02`, then January starts at `27.01_01`. These automated builds may be untested on hardware.
 
 ---
 

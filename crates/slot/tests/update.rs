@@ -833,3 +833,34 @@ fn fork_ota_offers_only_newer_builds_from_github() {
         );
     }
 }
+
+#[test]
+fn monthly_versions_compare_by_year_month_and_release_number() {
+    assert!(newer("26.12_01", "1.17.0.2"));
+    assert!(newer("26.12_10", "26.12_09"));
+    assert!(newer("26.12_100", "26.12_99"));
+    assert!(newer("27.01_01", "26.12_100"));
+    assert!(!newer("26.12_01", "26.12_01"));
+    assert!(!newer("26.12_99", "27.01_01"));
+    assert!(!newer("1.17.0.3", "26.12_01"));
+    assert!(!slot::update::plain("26.12_01"));
+    for invalid in ["26.13_01", "26.12_00", "26.12_1", "26.1_02", "26.12_002"] {
+        assert!(!newer(invalid, "1.17.0.2"));
+    }
+}
+
+#[test]
+fn monthly_release_keeps_the_underscore_in_the_download_url() {
+    let json = release_json("v26.12_01", "slot-v26.12_01-h700.zip", DIGEST);
+    let release = parse_release(&json, Device::H700).unwrap();
+    assert_eq!(release.version, "26.12_01");
+    assert_eq!(
+        release.url,
+        "https://github.com/TNAZEP/slot.Zep/releases/download/v26.12_01/slot-v26.12_01-h700.zip"
+    );
+    assert_eq!(
+        kinds(check_both(json.clone(), "26.11_19", "1.6.0")),
+        [Kind::Slot]
+    );
+    assert_eq!(check_both(json, "26.12_01", "1.6.0"), UpdateEvent::UpToDate);
+}

@@ -13,7 +13,7 @@ slot_release() {
 
 if [ -n "${ZIP:-}" ]; then
   # The new release does not exist yet. Hash the exact artifact being published.
-  [[ "$ZIP" =~ ^slot-v([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)-h700\.zip$ ]] || exit 1
+  [[ "$ZIP" =~ ^slot-v([0-9]{2}\.(0[1-9]|1[0-2])_(0[1-9]|[1-9][0-9]+))-h700\.zip$ ]] || exit 1
   current=$(jq -n --arg v "${BASH_REMATCH[1]}" --arg zip "$ZIP" \
     --argjson size "$(stat -c %s "$ZIP")" --arg sha "$(sha256sum "$ZIP" | cut -d' ' -f1)" \
     '{version: $v, tag: ("v" + $v), zip: $zip, size: $size, sha256: $sha}')

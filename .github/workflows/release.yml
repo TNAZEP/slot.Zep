@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Reserve the monthly number from the tag list through publication.
+concurrency:
+  group: slot-zep-release
+  cancel-in-progress: false
+
 jobs:
   build:
     if: github.repository == 'TNAZEP/slot.Zep' && github.ref == 'refs/heads/main'
@@ -37,12 +42,13 @@ jobs:
           node-version: 22
           package-manager-cache: false
 
-      - name: Set numeric OTA version
+      - name: Select next monthly slot.Zep version
+        shell: bash
         run: |
-          set -eu
-          base=$(sed -nE 's/^## \[([0-9]+\.[0-9]+\.[0-9]+)\].*/\1/p' CHANGELOG.md | head -1)
-          test -n "$base"
-          echo "SLOT_VERSION=$base.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          set -euo pipefail
+          bash .github/scripts/test-next-version.sh
+          version=$(git ls-remote --tags --refs "https://github.com/$GITHUB_REPOSITORY.git" | bash .github/scripts/next-version.sh)
+          echo "SLOT_VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Build the tree
         run: task dist:device OUT="slot-v${SLOT_VERSION}"
@@ -96,7 +102,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    concurrency: slot-zep-publish
     steps:
       - uses: actions/checkout@v7
         with:
@@ -122,5 +127,5 @@ jobs:
             exit 0
           fi
           gh release create "$tag" "$ZIP" "$OUT" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --latest --title "slot.Zep $tag" \
-            --notes "RG SP / H700 build from $GITHUB_SHA. Extract the ZIP and copy the enclosed System folder to upgrade. Back up your card first."
+            --target "$GITHUB_SHA" --latest --title "slot.Zep ${tag#v}" \
+            --notes "RG SP / H700 build from $GITHUB_SHA. From 1.17.0.2, upgrade manually once. Back up your card, extract the ZIP and replace System with the enclosed System folder. Future builds are available through Tools → Check for Updates."
