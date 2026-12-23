@@ -23,7 +23,6 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.repository == 'nelynes/slotPlus'
     name: site
     # slotPlus's site, at nelynes.github.io/slotPlus. Only this repository
     # publishes it, so a fork of slotPlus doesn't try to.
