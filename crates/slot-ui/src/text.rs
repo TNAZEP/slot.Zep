@@ -209,6 +209,16 @@ pub fn line_width(font: &Font, line: &str, px: f32, tracking: f32) -> f32 {
     w + tracking * (n as f32 - 1.0).max(0.0)
 }
 
+/// slotPlus 3.4: `text` wrapped to `max_w` as written (not upper-cased), with no tracking.
+pub fn wrap_plain(font: &Font, text: &str, px: f32, max_w: f32) -> Vec<String> {
+    wrap(font, text, px, 0.0, max_w, true)
+}
+
+/// slotPlus 3.4: how tall `lines` lines are at `px`.
+pub fn lines_height(font: &Font, px: f32, lines: usize) -> f32 {
+    block_height(font, px, lines)
+}
+
 pub(crate) fn tracking_for(px: f32) -> f32 {
     (px * 0.10).round()
 }
@@ -294,4 +304,35 @@ fn blend(px: &mut [u8], a: u32, colour: [u8; 3]) {
         px[c] = ((colour[c] as u32 * a + px[c] as u32 * under + out / 2) / out) as u8;
     }
     px[3] = out as u8;
+}
+
+#[cfg(test)]
+mod japanese_tests {
+    use super::*;
+
+    #[test]
+    fn catalogue_and_mixed_rom_titles_have_glyphs() {
+        let font = label_font().unwrap();
+        let (_, strings) =
+            crate::lang::parse(include_str!("../../../languages/Japanese.xml")).unwrap();
+        let (_, english) =
+            crate::lang::parse(include_str!("../../../languages/English.xml")).unwrap();
+        assert_eq!(strings.len(), english.len());
+        for ((key, value), (en, _)) in strings.iter().zip(&english) {
+            assert_eq!(key, en);
+            assert!(!value.is_empty(), "{key}");
+            for ch in value.chars() {
+                assert!(glyph_font(font, ch).has_glyph(ch), "{key}: {ch}");
+            }
+            for part in key.split('{').skip(1) {
+                let name = part.split('}').next().unwrap();
+                assert!(value.contains(&format!("{{{name}}}")), "{key}");
+            }
+        }
+        let title = "星のカービィ夢の泉DX";
+        let layout = fit(font, title, 150.0, 2, 24.0, 14.0);
+        assert_eq!(layout.lines.len(), 2);
+        assert_eq!(layout.lines.concat(), title);
+        assert!(coverage(150, 80, &layout).iter().any(|&a| a > 0));
+    }
 }

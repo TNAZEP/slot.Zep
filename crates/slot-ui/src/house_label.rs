@@ -19,12 +19,23 @@ pub const DS_W: u32 = 1024;
 pub const DS_H: u32 = 1104;
 
 pub fn size(platform: Platform) -> (u32, u32) {
-    match platform {
+    match platform.hardware() {
         Platform::Gba | Platform::Gbav => (W, H),
         #[cfg(feature = "nds")]
         Platform::Nds => (DS_W, DS_H),
         Platform::Gb | Platform::Gbc => (GB_W, GB_H),
+        other => well_shaped(other),
     }
+}
+
+/// slotPlus's systems, as Cart Studio+ sizes them: the label at its well's proportion,
+/// read from slotPlus's own cart, at about a GBA label's pixel count.
+fn well_shaped(platform: Platform) -> (u32, u32) {
+    let (_, _, lw, lh) = crate::cart::mould_label_rect(crate::cart::mould_for(platform));
+    let (cw, ch) = crate::cart::mould_for(platform).size();
+    let (ww, wh) = (lw * cw as f32, lh * ch as f32);
+    let k = ((W * H) as f32 / (ww * wh)).sqrt();
+    ((ww * k).round() as u32, (wh * k).round() as u32)
 }
 
 const BOX_W_OF: f32 = 920.0 / W as f32;

@@ -1,0 +1,34 @@
+# state: show_recents=0
+# state: show_titles=0
+# state: cart=
+# state: cart_platform=
+# state: shelf=gba
+# state: shelf_cart=gba/Mario Kart - Super Circuit (USA)
+# file: Config/retroachievements.toml|enabled = true
+# file: Config/retroachievements.toml|username = "Player"
+# file: Config/retroachievements.toml|password = "hunter2"
+wait 240
+rec achievements
+wait 70
+tap menu
+wait 30
+tap down
+wait 12
+tap down
+wait 12
+tap down
+wait 12
+tap down
+wait 12
+tap down
+wait 40
+tap a
+wait 60
+tap down
+wait 25
+tap down
+wait 25
+tap down
+wait 25
+tap down
+wait 90

@@ -7,6 +7,9 @@ pub struct Power {
     platform: Box<dyn Platform>,
     level: u8,
     closed: bool,
+    /// slotPlus: the screen is off with the lid shut, but the handheld stays awake (the
+    /// music cart playing on).
+    dark: bool,
     timeout: Duration,
 }
 
@@ -16,15 +19,23 @@ impl Power {
             platform,
             level: 0,
             closed: false,
+            dark: false,
             timeout,
         }
     }
 
     pub fn set_backlight(&mut self, step: u8) {
         self.level = step;
-        if !self.closed {
+        if !self.closed && !self.dark {
             self.platform.set_backlight(step);
         }
+    }
+
+    /// slotPlus: the lid is shut but the handheld stays awake: only the screen goes off.
+    /// `on_open` lights it again; `on_close` from here sleeps as usual.
+    pub fn darken(&mut self) {
+        self.dark = true;
+        self.platform.set_backlight(0);
     }
 
     pub fn set_bottom_backlight(&mut self, on: bool) {
@@ -63,12 +74,12 @@ impl Power {
         self.platform.set_rumble(strength);
     }
 
-    pub fn set_volume(&mut self, percent: u8) {
-        self.platform.set_volume(percent);
+    pub fn rumble_levels(&self) -> bool {
+        self.platform.rumble_levels()
     }
 
-    pub fn online(&self) -> Option<bool> {
-        self.platform.online()
+    pub fn set_rumble_level(&mut self, level: u8) {
+        self.platform.set_rumble_level(level);
     }
 
     pub fn relink_adb(&mut self) -> bool {
@@ -116,6 +127,7 @@ impl LidPolicy for Power {
 
     fn on_open(&mut self) {
         self.closed = false;
+        self.dark = false;
         self.platform.set_backlight(self.level);
     }
 

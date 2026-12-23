@@ -5,6 +5,7 @@ use crate::draw::{Canvas, Draw, TexId};
 use crate::guide::{draw_help_screen, help_rows_face, GUIDE_HELP_HINT};
 use crate::hud::footer_ink;
 use crate::icon::{icon_coverage, Icon};
+use crate::lang::{t, to_translate};
 use crate::plate::{blit, hint_face, title_face, word_ink, UndoFace, CAP_GAP, HINT_EDGE};
 use crate::power_menu::{heading_face, MENU_INK};
 use crate::quick_menu::{button_face, button_pair, draw_menu_ground, DIM_INK};
@@ -234,12 +235,12 @@ impl Keyboard {
         match cap {
             Cap::Char(i) => self.value(i).to_string(),
             Cap::Special(s) => match s {
-                Delete => "Delete",
-                Done => "Done",
-                Shift => "Shift",
+                Delete => t("Delete"),
+                Done => t("Done"),
+                Shift => t("Shift"),
                 Symbols if self.symbols => "abc",
                 Symbols => "#+=",
-                Space => "Space",
+                Space => t("Space"),
             }
             .to_string(),
         }
@@ -528,9 +529,7 @@ pub fn keyboard_text_face(kb: &Keyboard) -> (UndoFace, Vec<f32>) {
     let mut stops = vec![lead];
     let mut pen = lead;
     for ch in typed.chars() {
-        pen += text::glyph_font(font, ch)
-            .metrics(ch, FIELD_PX)
-            .advance_width;
+        pen += crate::text::glyph_font(font, ch).metrics(ch, FIELD_PX).advance_width;
         stops.push(pen);
     }
     (face, stops)
@@ -627,7 +626,7 @@ fn cap_face(kb: &Keyboard, cap: Cap, chosen: bool, key_w: u32) -> UndoFace {
                 1 => CAP_PX,
                 _ => WORD_PX,
             };
-            text::draw_centred(&mut rgba, w, h, &plain(crate::i18n::tr(&label), px), ink);
+            text::draw_centred(&mut rgba, w, h, &plain(&label, px), ink);
         }
     }
     UndoFace { rgba, w, h }
@@ -645,8 +644,8 @@ pub fn keyboard_cap_faces(kb: &Keyboard, canvas: Canvas) -> Vec<Vec<[UndoFace; 2
         .collect()
 }
 
-fn legend(button: UndoFace, word: &str, button_first: bool) -> UndoFace {
-    let word = word_ink(word, footer_ink(false));
+fn legend(button: UndoFace, word: &str, button_first: bool, light: bool) -> UndoFace {
+    let word = word_ink(word, footer_ink(light));
     let w = button.w + CAP_GAP + word.w + HINT_EDGE;
     let h = button.h;
     let mut rgba = vec![0u8; (w * h * 4) as usize];
@@ -660,7 +659,7 @@ fn legend(button: UndoFace, word: &str, button_first: bool) -> UndoFace {
     UndoFace { rgba, w, h }
 }
 
-pub const KEYBOARD_HELP_TITLE: &str = "Keyboard Help";
+pub const KEYBOARD_HELP_TITLE: &str = to_translate("Keyboard Help");
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Shortcut {
@@ -675,12 +674,12 @@ pub enum Shortcut {
 impl Shortcut {
     pub fn label(self) -> &'static str {
         match self {
-            Shortcut::Delete => "Delete",
-            Shortcut::Space => "Space",
-            Shortcut::Shift => "Shift",
-            Shortcut::Cursor => "Cursor",
-            Shortcut::Cancel => "Cancel",
-            Shortcut::Done => "Done",
+            Shortcut::Delete => t("Delete"),
+            Shortcut::Space => t("Space"),
+            Shortcut::Shift => t("Shift"),
+            Shortcut::Cursor => t("Cursor"),
+            Shortcut::Cancel => t("Cancel"),
+            Shortcut::Done => t("Done"),
         }
     }
 
@@ -717,19 +716,29 @@ pub fn keyboard_help_face(layout: Layout) -> UndoFace {
 }
 
 pub fn keyboard_faces(kb: &Keyboard, canvas: Canvas) -> KeyboardFaces {
+    keyboard_faces_on(kb, canvas, false)
+}
+
+/// slotPlus: the same, with the legends inked for a pale band (a light Bespoke slot).
+pub fn keyboard_faces_on(kb: &Keyboard, canvas: Canvas, light_band: bool) -> KeyboardFaces {
     let (text, stops) = keyboard_text_face(kb);
     KeyboardFaces {
-        title: heading_face(crate::i18n::tr(kb.title())),
+        title: heading_face(kb.title()),
         subtitle: kb.subtitle().map(|s| subtitle_face(s, kb.alert())),
         text,
         stops,
         caps: keyboard_cap_faces(kb, canvas),
         help: keyboard_help_face(kb.layout()),
-        help_title: title_face(crate::i18n::tr(KEYBOARD_HELP_TITLE)),
+        help_title: title_face(t(KEYBOARD_HELP_TITLE)),
         help_back: hint_face(GUIDE_HELP_HINT.0, GUIDE_HELP_HINT.1),
         legends: [
-            legend(button_face(ButtonLegend::Y), "Cancel", true),
-            legend(button_face(ButtonLegend::Menu), "Help", false),
+            legend(button_face(ButtonLegend::Y), t("Cancel"), true, light_band),
+            legend(
+                button_face(ButtonLegend::Menu),
+                t("Help"),
+                false,
+                light_band,
+            ),
         ],
     }
 }

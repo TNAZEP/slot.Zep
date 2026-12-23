@@ -4,55 +4,93 @@ use slot_store::{Core, Platform};
 
 pub const DIRS: &[&str] = &[
     "BIOS",
+    "Bezels",
+    "Bezels/GBA",
+    "Bezels/GB",
+    "Bezels/GBC",
+    "Bezels/WS",
+    "Bezels/Lynx",
+    "Bezels/GG",
+    "Bezels/NGP",
+    "Bezels/TG16",
+    "Bezels/NDS",
+    "Bezels/PokeMini",
+    "Cache",
+    "Cache/romm",
+    "Config",
     "Games",
     "Games/GBA",
     "Games/GBAV",
     "Games/GB",
     "Games/GBC",
-    #[cfg(feature = "nds")]
+    "Games/WS",
+    "Games/Lynx",
+    "Games/GG",
+    "Games/NGP",
+    "Games/TG16",
+    "Games/PokeMini",
+    "Games/PokeDaisy",
     "Games/NDS",
+    // slotPlus 3.3.2: an empty folder shows no shelf, and RomM and Gamebit need it there.
+    "Games/PICO8",
     "Guides",
     "Guides/GBA",
     "Guides/GBAV",
     "Guides/GB",
     "Guides/GBC",
+    "Guides/WS",
+    "Guides/Lynx",
+    "Guides/GG",
+    "Guides/NGP",
+    "Guides/TG16",
+    "Guides/NDS",
+    "Guides/PokeMini",
     "Labels",
     "Labels/GBA",
     "Labels/GBAV",
     "Labels/GB",
     "Labels/GBC",
-    #[cfg(feature = "nds")]
+    "Labels/WS",
+    "Labels/Lynx",
+    "Labels/GG",
+    "Labels/PokeMini",
+    "Labels/PokeDaisy",
+    "Logs",
+    "Labels/NGP",
+    "Labels/TG16",
     "Labels/NDS",
     "Overlays",
-    #[cfg(feature = "nds")]
-    "Overlays/NDS",
+    "Overlays/GBA",
+    "Overlays/GB",
+    "Overlays/GBC",
     "Saves",
     "Saves/GBA",
     "Saves/GBAV",
     "Saves/GB",
     "Saves/GBC",
-    #[cfg(feature = "nds")]
+    "Saves/WS",
+    "Saves/Lynx",
+    "Saves/GG",
+    "Saves/NGP",
+    "Saves/TG16",
+    "Saves/PokeMini",
     "Saves/NDS",
+    "States",
+    "States/GBA",
+    "States/GBAV",
+    "States/GB",
+    "States/GBC",
+    "States/WS",
+    "States/Lynx",
+    "States/GG",
+    "States/NGP",
+    "States/TG16",
+    "States/PokeMini",
+    "States/PokeDaisy",
+    "States/NDS",
     "System",
     "Wallpapers",
 ];
-
-pub fn android_root(storage: &Path) -> PathBuf {
-    let mut volumes: Vec<PathBuf> = std::fs::read_dir(storage)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .filter(|e| !matches!(e.file_name().to_str(), Some("emulated" | "self")))
-        .map(|e| e.path())
-        .filter(|p| p.join("Games").is_dir())
-        .collect();
-    volumes.sort();
-    volumes
-        .into_iter()
-        .next()
-        .unwrap_or_else(|| storage.join("emulated/0/slot"))
-}
 
 pub fn ensure(root: &Path) {
     for sub in DIRS {
@@ -109,7 +147,7 @@ const GBC_BIOS: (&str, usize) = ("gbc_bios.bin", 0x900);
 
 pub fn bios_crc(root: &Path, platform: Platform, core: Core) -> u32 {
     let (name, len) = match (platform.hardware(), core) {
-        (Platform::Gba, Core::Mgba | Core::Gpsp) if has_real_bios(root) => {
+        (Platform::Gba, Core::Mgba | Core::Gpsp | Core::Armgba) if has_real_bios(root) => {
             (BIOS_FILE, BIOS_BYTES as usize)
         }
         (Platform::Gb, Core::Mgba | Core::Gambatte) => GB_BIOS,

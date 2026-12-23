@@ -9,13 +9,20 @@ pub use slot_store::SUNLIGHT_MAX;
 
 const CORE_ENV: &str = "SLOT_CORE";
 
-static CORE_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-
-pub fn set_core_dir(dir: PathBuf) {
-    let _ = CORE_DIR.set(dir);
-}
+/// slotPlus 3.3: DSperate 4.4.2, which plays DS games unless Config/ds_tune.txt asks for 4.6
+/// (`dsperate_libretro.so` from 3.4, 3.4.1 before; kept beside it, and the one used if this file
+/// is missing).
+const NEXT_DSPERATE: &str = "dsperate_next_libretro.so";
 
 pub const SUNLIGHT_OPTION: &str = "mgba_solar_sensor_level";
+
+/// slotPlus 3.3: the option a core takes the sunlight on, 0 to 10 for both.
+pub fn sunlight_option(which: Core) -> &'static str {
+    match which {
+        Core::Armgba => "armgba_solar_sensor",
+        _ => SUNLIGHT_OPTION,
+    }
+}
 const SUNLIGHT_NOON: i64 = 8;
 
 pub fn dylib_name(core: Core) -> String {
@@ -30,16 +37,16 @@ pub fn dylib_name(core: Core) -> String {
     )
 }
 
-fn candidates(root: &Path, core: Core, core_dir: Option<&Path>) -> Vec<PathBuf> {
+fn candidates(root: &Path, core: Core) -> Vec<PathBuf> {
     if let Some(named) = std::env::var_os(CORE_ENV) {
         return vec![PathBuf::from(named)];
     }
     let name = dylib_name(core);
-    let mut paths: Vec<PathBuf> = core_dir
-        .map(|dir| dir.join(format!("lib{}_libretro.so", core.as_str())))
-        .into_iter()
-        .collect();
-    paths.push(root.join("System").join(&name));
+    let mut paths = vec![root.join("System").join(&name)];
+    // slotPlus 3.3: DSperate 4.4.2 first, unless Config/ds_tune.txt asks for 4.6.
+    if core == Core::Dsperate && crate::ds_tune::wants_next() {
+        paths.insert(0, root.join("System").join(NEXT_DSPERATE));
+    }
     if let Some(dir) = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf))
@@ -66,11 +73,20 @@ pub fn open_core(
     palette: Option<GbColors>,
     link: Option<u8>,
 ) -> Opened {
-    let paths = candidates(root, core, CORE_DIR.get().map(PathBuf::as_path));
+    // slotPlus: the music cart's player is built in: there's no library to find.
+    if core == Core::Music {
+        return Opened {
+            core: Box::new(crate::music::AudioCart::new()),
+            named: true,
+        };
+    }
     #[cfg(feature = "nds")]
     if core == Core::Dsperate {
-        return open_ds(root, &paths);
+        return open_ds(root, &candidates(root, core));
     }
+    // slotPlus 3.3: DSperate's thread layout and knobs, set before it loads.
+    crate::ds_tune::prepare(root, core.is_dsperate());
+    let paths = candidates(root, core);
     match open_named(root, core, platform, serial, colour, palette, link, &paths) {
         Some(core) => Opened { core, named: true },
         None => {
@@ -142,7 +158,9 @@ fn open_named(
     paths: &[PathBuf],
 ) -> Option<Box<dyn RetroCore>> {
     let bios = root::bios_dir(root);
-    let saves = root::saves_dir(root);
+    let saves = save_dir_for(root, core);
+    // slotPlus 3.3: a core given a folder of its own makes files in it, not the folder.
+    let _ = std::fs::create_dir_all(&saves);
     for path in paths {
         if !path.exists() {
             continue;
@@ -159,8 +177,34 @@ fn open_named(
                     palette,
                 );
                 apply_blending_off(&mut opened, core);
+                if core == Core::Dsperate {
+                    apply_ds_console(&mut opened, root);
+                }
                 if let Some(player) = link {
                     apply_link_options(&mut opened, core, player);
+                }
+                // Bigger than the 240x160 default: a WonderSwan picture has
+                // room to turn at 2x, a TurboGrafx-16 one to be 512 wide, and
+                // the DS's two screens to stand one over the other.
+                let big = match core {
+                    Core::Cygne => Some(Platform::Ws),
+                    Core::Pce => Some(Platform::Tg16),
+                    Core::Dsperate => Some(Platform::Nds),
+                    _ => None,
+                };
+                if let Some(big) = big {
+                    let (w, h) = big.source_size();
+                    opened.set_video_size(w, h);
+                }
+                if matches!(
+                    core,
+                    Core::PokedaisyGba | Core::PokedaisyGbc | Core::PokedaisyNds
+                ) {
+                    apply_pokedaisy(&mut opened, platform);
+                }
+                // slotPlus 3.4: room for the Super Game Boy's border.
+                if core == Core::Mgba && sgb_bordered(palette) {
+                    opened.set_video_size(SGB_FRAME.0, SGB_FRAME.1);
                 }
                 eprintln!("slot: core {}", path.display());
                 return Some(Box::new(opened));
@@ -171,13 +215,71 @@ fn open_named(
     None
 }
 
+/// slotPlus: the screen PokeDaisy draws for: the 720x480 canvas, so it sizes its companion and
+/// menus to fill it at a whole scale. Its frames land in a buffer big enough for its largest
+/// canvas, and X and Y reach it as buttons.
+pub const POKEDAISY_PANEL: &str = "720x480";
+
+fn apply_pokedaisy(core: &mut LibretroCore, platform: Platform) {
+    core.set_option("pokedaisy_panel", POKEDAISY_PANEL);
+    // slotPlus 3.4: its DS core's stage, 512x384, needs the bigger buffer.
+    let (w, h) = match platform {
+        Platform::PdNds => Platform::PdNds.source_size(),
+        _ => Platform::PdGba.source_size(),
+    };
+    core.set_video_size(w, h);
+    core.set_takes_xy(true);
+}
+
 pub fn palette_for(
+    core: Core,
     chosen: GbColors,
     platform: Platform,
     rom: &Path,
     link: Option<u8>,
 ) -> Option<GbColors> {
-    (link.is_none() && platform.hardware() != Platform::Gba && dmg_only(rom)).then_some(chosen)
+    // Only a Game Boy game takes a palette: slotPlus's other systems aren't GBA either.
+    // slotPlus 3.3: on armGBA, only Auto and the original screens (`GbColors::on_armgba`); the
+    // Super Game Boy only on mGBA, for a game made for it (`takes_sgb`).
+    (link.is_none() && matches!(platform.hardware(), Platform::Gb | Platform::Gbc) && dmg_only(rom))
+        .then(|| match core {
+            Core::Armgba => chosen.on_armgba(),
+            _ if chosen == GbColors::Sgb && !takes_sgb(core, rom) => GbColors::Auto,
+            _ => chosen,
+        })
+}
+
+/// slotPlus 3.4: whether a Super Game Boy game wears its border: only with the picture on a TV,
+/// where the 256x224 frame has room (set by the session before a game opens).
+static SGB_BORDERS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// slotPlus 3.4: the Super Game Boy's whole picture, border and all, with the Game Boy's
+/// 160x144 in its middle.
+pub const SGB_FRAME: (u32, u32) = (256, 224);
+
+pub fn set_sgb_borders(on: bool) {
+    SGB_BORDERS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// slotPlus 3.4: whether a game opening with this palette wears the Super Game Boy's border.
+pub fn sgb_bordered(palette: Option<GbColors>) -> bool {
+    palette == Some(GbColors::Sgb) && SGB_BORDERS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// slotPlus 3.3: whether this game runs on a Super Game Boy on this core: one made for it (its
+/// header says so, as the Super Game Boy itself checks), on mGBA, the one core with one.
+pub fn takes_sgb(core: Core, rom: &Path) -> bool {
+    use std::io::Read;
+    let mut header = [0u8; 0x150];
+    core == Core::Mgba
+        && std::fs::File::open(rom)
+            .and_then(|mut f| f.read_exact(&mut header))
+            .is_ok_and(|_| sgb_header(&header))
+}
+
+/// A cartridge header made for the Super Game Boy: its SGB flag, and the new licensee code.
+pub fn sgb_header(header: &[u8]) -> bool {
+    header.len() >= 0x14C && header[0x146] == 0x03 && header[0x14B] == 0x33
 }
 
 pub fn dmg_only(rom: &Path) -> bool {
@@ -218,8 +320,40 @@ pub fn colour_option(
                 "OFF"
             },
         )),
+        Core::Cygne
+        | Core::Lynx
+        | Core::Gearsystem
+        | Core::Ngp
+        | Core::Pce
+        | Core::Dsperate
+        | Core::Pokemini
+        | Core::Fake08
+        | Core::Pico8
+        | Core::PokedaisyNds
+        | Core::Music => None,
         Core::Gpsp => Some((
             "gpsp_color_correction",
+            if on { "enabled" } else { "disabled" },
+        )),
+        // slotPlus 3.3: PokeDaisy's GBA core is armGBA underneath, and takes its option. From
+        // 3.4 slotPlus's patch has PokeDaisy correct instead, as the game's pixels go into its
+        // canvas: the game and EXPAND's map round it alike, the HUD and companion untouched.
+        Core::PokedaisyGba => Some((
+            "armgba_color_correction",
+            if on { "enabled" } else { "disabled" },
+        )),
+        // slotPlus 3.3: PokeDaisy's Game Boy core has one from slotPlus's patch
+        // (`cores/pokedaisy`): libretro mGBA's GBC table over the game's picture only.
+        Core::PokedaisyGbc => Some((
+            "pokedaisy_gb_color_correction",
+            if on { "enabled" } else { "disabled" },
+        )),
+        // slotPlus 3.3: its Game Boy side has an option of its own.
+        Core::Armgba => Some((
+            match platform.hardware() {
+                Platform::Gb | Platform::Gbc => "armgba_gb_color_correction",
+                _ => "armgba_color_correction",
+            },
             if on { "enabled" } else { "disabled" },
         )),
         Core::Gambatte => Some((
@@ -257,19 +391,58 @@ pub fn sunlight_at(local_secs: i64) -> u8 {
     (SUNLIGHT_NOON * (360 - from_noon) / 360).max(0) as u8
 }
 
-pub fn blending_off(which: Core) -> (&'static str, &'static str) {
-    match which {
+/// The core option that turns a core's own frame blending off: Slot blends
+/// on the GPU under every core now. slotPlus's other cores have none.
+pub fn blending_off(which: Core) -> Option<(&'static str, &'static str)> {
+    Some(match which {
         Core::Mgba => ("mgba_interframe_blending", "OFF"),
         Core::Gpsp => ("gpsp_frame_mixing", "disabled"),
+        Core::Armgba => ("armgba_lcd_ghosting", "disabled"),
         Core::Gambatte => ("gambatte_mix_frames", "disabled"),
         #[cfg(feature = "nds")]
         Core::Dsperate => ("dsperate_blending", "off"),
-    }
+        _ => return None,
+    })
 }
 
 pub fn apply_blending_off(core: &mut LibretroCore, which: Core) {
-    let (key, value) = blending_off(which);
-    core.set_option(key, value);
+    if let Some((key, value)) = blending_off(which) {
+        core.set_option(key, value);
+    }
+}
+
+/// The DS firmware holds up to ten characters of nickname.
+pub const NDS_NAME_MAX: usize = 10;
+
+/// slotPlus: the DS's console name and its clock, as DSperate's options. The name
+/// is Slot's own Nickname (Settings > System), cut to the firmware's ten
+/// characters; with none set DSperate keeps its own ("DSperate"), and a dumped
+/// firmware.bin keeps whatever it holds. DSperate seeds the DS clock from the
+/// system's local time, but the handheld's system clock is UTC with no time zone,
+/// so Slot hands over its own zone's offset at `utc` (cores/dsperate/
+/// 0001-rtc-utc-offset.patch and wrapper-0002-console-name-and-clock.patch).
+pub fn ds_console_options(
+    nickname: &str,
+    zone: slot_store::Zone,
+    utc: i64,
+) -> Vec<(&'static str, String)> {
+    let mut out = Vec::new();
+    let name: String = nickname.trim().chars().take(NDS_NAME_MAX).collect();
+    if !name.is_empty() {
+        out.push(("dsperate_nickname", name));
+    }
+    out.push(("dsperate_utc_offset", zone.offset_min(utc).to_string()));
+    out
+}
+
+fn apply_ds_console(core: &mut LibretroCore, root: &Path) {
+    let state = slot_store::read_slot_state(root);
+    let utc = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    for (key, value) in ds_console_options(&state.nickname, state.zone, utc) {
+        core.set_option(key, &value);
+    }
 }
 
 pub fn apply_link_options(core: &mut LibretroCore, which: Core, player: u8) {
@@ -281,15 +454,156 @@ pub fn apply_link_options(core: &mut LibretroCore, which: Core, player: u8) {
     eprintln!("slot: core: link mode on, player {player}");
 }
 
+/// The prefix a core puts on its option keys. It is not always the core's own
+/// name: Cygne is built from beetle-wswan, whose keys all start `wswan_`, and
+/// Beetle PCE Fast's all start `pce_fast_`.
+pub fn option_prefix(which: Core) -> &'static str {
+    match which {
+        Core::Cygne => "wswan",
+        Core::Pce => "pce_fast",
+        // slotPlus 3.4: PokeDaisy's DS core takes the wrapper's options, `dsperate_*`.
+        Core::PokedaisyNds => "dsperate",
+        other => other.as_str(),
+    }
+}
+
+/// Whether the core has a `<prefix>_frameskip` option to set. Beetle Lynx
+/// Gearsystem and Beetle NeoPop do not: they are cheap to run and have no
+/// frameskip setting. DSperate's libretro wrapper has its own: `auto` skips
+/// the frames the frontend flags as late, `slotplus` the whole display periods
+/// our old patch onto the wrapper did.
+fn has_frameskip(which: Core) -> bool {
+    !matches!(
+        which,
+        Core::Lynx
+            | Core::Gearsystem
+            | Core::Ngp
+            | Core::Gambatte
+            | Core::Pokemini
+            | Core::Music
+            // slotPlus 3.3: armGBA's is `armgba_frame_skip`, set with its other options.
+            | Core::Armgba
+            // slotPlus 3.3: fake-08 has none, and the player's own PICO-8 isn't a core.
+            | Core::Fake08
+            | Core::Pico8
+    )
+}
+
+/// Whether the core writes its own save file rather than handing Slot its
+/// save memory. Beetle NeoPop writes a game's flash save to `<name>.flash`
+/// in the save directory when the game is unloaded, so the core has to be
+/// stopped before the handheld powers off.
+pub fn writes_own_saves(which: Core) -> bool {
+    // slotPlus 3.3: fake-08 writes a PICO-8 game's cart data (`cdata/<id>.p8d.txt`) when the
+    // game is unloaded.
+    matches!(which, Core::Ngp | Core::Fake08)
+}
+
+/// The directory a core is told to save in. A core that writes its own save
+/// files is given its platform's folder under `Saves/`, beside the saves Slot
+/// writes for every other platform; the rest are given `Saves/` itself.
+pub fn save_dir_for(root: &Path, which: Core) -> PathBuf {
+    match which {
+        Core::Ngp => root::saves_dir(root).join(Platform::Ngp.dir_name()),
+        // slotPlus 3.3: fake-08 keeps its cart data, settings and log here, not loose in Saves/.
+        Core::Fake08 => root::saves_dir(root).join(Platform::Pico8.dir_name()),
+        _ => root::saves_dir(root),
+    }
+}
+
+pub const LYNX_ROTATION_FILE: &str = "Config/lynx_rotation.txt";
+
+/// Lynx games made to be held on their side, by title, with the turn Beetle
+/// Lynx asks for (270 is a cart flagged right, 90 one flagged left). The
+/// core finds these from its own list of checksums, which knows only some
+/// dumps of each: a "(World)" Klax is not on it, so the core would not turn
+/// it. Matching on the title catches every dump of the same game. A game
+/// that is turned is drawn for a handheld held turned a quarter anticlockwise.
+const LYNX_SIDEWAYS: [(&str, &str); 4] = [
+    ("klax", "270"),
+    ("gauntlet - the third encounter", "270"),
+    ("lexis", "90"),
+    ("nfl football", "90"),
+];
+
+fn lynx_title(stem: &str) -> String {
+    let cut = stem
+        .find(" (")
+        .into_iter()
+        .chain(stem.find(" ["))
+        .min()
+        .unwrap_or(stem.len());
+    stem[..cut].trim().to_ascii_lowercase()
+}
+
+/// What to give Beetle Lynx's `lynx_rot_screen` for a game: `auto` lets the
+/// core decide from the cart, `0`, `90`, `180` and `270` say how far the game
+/// is made to be turned (anticlockwise), and `manual` turns it a quarter each
+/// time SELECT is pressed. `Config/lynx_rotation.txt` can set any of these for
+/// a game by name; without an entry, a game known to be played on its side is
+/// turned and everything else is left to the core.
+///
+/// The core turns the picture upright for a handheld held the usual way. Slot
+/// tells the host the handheld is held turned a quarter anticlockwise, which
+/// draws a turned game one quarter less (so it fills the screen) and turns
+/// the pad to match.
+pub fn lynx_rotation(root: &Path, stem: &str) -> &'static str {
+    const CHOICES: [&str; 6] = ["auto", "manual", "0", "90", "180", "270"];
+    if let Some(asked) = slot_store::ini::value(root, LYNX_ROTATION_FILE, stem) {
+        let asked = asked.trim().to_ascii_lowercase();
+        if let Some(choice) = CHOICES.iter().find(|c| **c == asked) {
+            return choice;
+        }
+        eprintln!(
+            "slot: lynx: {LYNX_ROTATION_FILE}: {asked:?} for {stem} is not one of {CHOICES:?}"
+        );
+    }
+    let title = lynx_title(stem);
+    LYNX_SIDEWAYS
+        .iter()
+        .find(|(name, _)| *name == title)
+        .map_or("auto", |(_, turn)| *turn)
+}
+
+/// Whether SELECT flips a Lynx game between the turned and the upright layout.
+/// With `manual` the core owns SELECT: each press steps its picture a quarter.
+pub fn lynx_select_toggles(turn: &str) -> bool {
+    turn != "manual"
+}
+
 pub fn palette_options(which: Core, colors: GbColors) -> Vec<(&'static str, &'static str)> {
+    if which == Core::Armgba {
+        return armgba_palette(colors);
+    }
     match (which, colors) {
         (Core::Gambatte, GbColors::Palette(p)) => vec![
             ("gambatte_gb_colorization", "internal"),
             ("gambatte_gb_internal_palette", p.gambatte_name()),
         ],
-        (Core::Gambatte, GbColors::Auto) => vec![("gambatte_gb_colorization", "GBC")],
+        (Core::Gambatte, GbColors::Auto | GbColors::Sgb) => {
+            vec![("gambatte_gb_colorization", "GBC")]
+        }
         _ => vec![("mgba_gb_colors", colors.core_name())],
     }
+}
+
+/// slotPlus 3.3: an original Game Boy game on armGBA. Auto runs it on a Game Boy Color, which
+/// colours it; the others on an original Game Boy or Pocket, with that screen's shades. The
+/// screen changes at once; the console only when the game next starts (`armgba_colours_it`).
+fn armgba_palette(colors: GbColors) -> Vec<(&'static str, &'static str)> {
+    let (model, screen) = match colors.armgba_index() {
+        1 => ("Game Boy", "grayscale"),
+        2 => ("Game Boy", "measured"),
+        3 => ("Game Boy Pocket", "pocket measured"),
+        4 => ("Game Boy Pocket", "light"),
+        _ => return vec![("armgba_gb_model", "Game Boy Color")],
+    };
+    vec![("armgba_gb_model", model), ("armgba_gb_screen", screen)]
+}
+
+/// slotPlus 3.3: whether armGBA would run a Game Boy game on a Game Boy Color with these colours.
+pub fn armgba_colours_it(colors: GbColors) -> bool {
+    colors.on_armgba() == GbColors::Auto
 }
 
 fn init_options(core: Core) -> &'static [(&'static str, &'static str)] {
@@ -302,6 +616,52 @@ fn init_options(core: Core) -> &'static [(&'static str, &'static str)] {
     }
 }
 
+/// slotPlus 3.3: armGBA's options. Frame skip as the others; the real BIOS's intro when the
+/// card has one, as on gpSP, else straight into the game on armGBA's own BIOS. Its drawing
+/// stays on one thread with no HD backgrounds, which would change the picture's size mid-game,
+/// and slot does fast forward and turbo, so its L2/R2 aren't sent and its own skip stays off.
+///
+/// Game Boy games run on a Game Boy Color (an original Game Boy game is coloured by it, as
+/// slot's Auto palette does on the other cores), with Nintendo's boot ROM from `BIOS/`
+/// (`gb_bios.bin`, `gbc_bios.bin`) when it's there, else armGBA's own.
+fn armgba_options(core: &mut dyn RetroCore, bios: bool) {
+    let options: [(&str, &str); 9] = [
+        ("armgba_gb_model", "Game Boy Color"),
+        ("armgba_gb_boot_rom", "enabled"),
+        ("armgba_frame_skip", "auto"),
+        ("armgba_fast_forward_skip", "disabled"),
+        ("armgba_threaded_video", "disabled"),
+        ("armgba_hd_affine", "disabled"),
+        ("armgba_clock_source", "real"),
+        ("armgba_bios", if bios { "nintendo" } else { "open-source" }),
+        (
+            "armgba_skip_bios",
+            if bios { "disabled" } else { "enabled" },
+        ),
+    ];
+    for (key, value) in options {
+        core.set_option(key, value);
+    }
+}
+
+/// slotPlus 3.3 (#44): armGBA's link. Off, unless the game loads for a link (`serial` is
+/// `armgba_cable` or `armgba_wireless`): then its Separate link, where each handheld runs only
+/// its own game and save, on the cable or the Wireless Adapter. A Game Boy's cable is exact:
+/// each transfer goes at once rather than at the other's next look, which on slot's own Wi-Fi
+/// moves bytes many times faster.
+pub fn armgba_link_options(serial: &str) -> [(&'static str, &'static str); 3] {
+    let (mode, port) = match serial {
+        "armgba_cable" => ("separate", "cable"),
+        "armgba_wireless" => ("separate", "wireless"),
+        _ => ("off", "cable"),
+    };
+    [
+        ("armgba_link_mode", mode),
+        ("armgba_link_port", port),
+        ("armgba_gb_link_timing", "exact"),
+    ]
+}
+
 pub fn apply_core_options(
     core: &mut LibretroCore,
     which: Core,
@@ -311,12 +671,24 @@ pub fn apply_core_options(
     colour: bool,
     palette: Option<GbColors>,
 ) {
-    if which != Core::Gambatte {
-        core.set_option(&format!("{}_frameskip", which.as_str()), "auto");
+    if has_frameskip(which) {
+        core.set_option(&format!("{}_frameskip", option_prefix(which)), "auto");
     }
     if which == Core::Mgba {
-        core.set_option("mgba_sgb_borders", "OFF");
+        // slotPlus 3.4: a Super Game Boy game's border shows on a TV; on the handheld it stays
+        // off, so the picture is the Game Boy's.
+        let borders = match sgb_bordered(palette) {
+            true => "ON",
+            false => "OFF",
+        };
+        core.set_option("mgba_sgb_borders", borders);
         match palette {
+            // slotPlus 3.3: a game made for the Super Game Boy, on one.
+            Some(GbColors::Sgb) => {
+                core.set_option("mgba_gb_model", "Super Game Boy");
+                core.set_option("mgba_gb_colors_preset", "0");
+                core.set_option("mgba_gb_colors", GbColors::Sgb.core_name());
+            }
             Some(p) => {
                 core.set_option("mgba_gb_model", "Game Boy");
                 core.set_option("mgba_gb_colors_preset", "0");
@@ -332,6 +704,74 @@ pub fn apply_core_options(
             core.set_option(key, value);
         }
     }
+    if which.is_dsperate() {
+        // The recompiler is what makes the DS fast enough on the H700.
+        core.set_option("dsperate_jit", "enabled");
+        if let Some(timing) = crate::ds_tune::timing() {
+            core.set_option("dsperate_timing", &timing);
+        }
+        if let Some(skip) = crate::ds_tune::frameskip() {
+            core.set_option("dsperate_frameskip", &skip);
+        }
+        // slotPlus 3.4: DSperate 4.6's wrapper lays its threads out itself, on slot's DS_PIN;
+        // `pin = off` frees them there too. Older wrappers have no such option.
+        let threads = match crate::ds_tune::pinned() {
+            true => "layout",
+            false => "free",
+        };
+        core.set_option("dsperate_threads", threads);
+    }
+    if which == Core::Cygne {
+        // Slot does all the button mapping, so the core must always read the
+        // landscape map whatever way up it draws the picture.
+        core.set_option("wswan_rotate_keymap", "disabled");
+    }
+    if which == Core::Lynx {
+        // The core turns the picture itself to the way the cart was made to be
+        // held, and asks Slot to draw it that way; it also turns the D-pad to
+        // match. The session sets each game's own turn when it starts, from
+        // the rotation chosen for it. SELECT is left unused so nothing else
+        // can fight it.
+        core.set_option("lynx_rot_screen", "auto");
+    }
+    if which == Core::Gearsystem {
+        // No BIOS: Game Gear games boot straight in, and Gearsystem never
+        // looks for bios.gg.
+        core.set_option("gearsystem_bios_gg", "Disabled");
+        core.set_option("gearsystem_bios_sms", "Disabled");
+        // The bare 160x144 Game Gear screen at square pixels, the same picture
+        // a Game Boy draws, so it lands at 3x like one.
+        core.set_option("gearsystem_overscan", "Disabled");
+        core.set_option("gearsystem_aspect_ratio", "1:1 PAR");
+        // One game on one screen: Slot does not drive the core's two-console
+        // link mode.
+        core.set_option("gearsystem_link_enable", "Disabled");
+    }
+    if which == Core::Ngp {
+        // Games that speak both languages run in English.
+        core.set_option("ngp_language", "english");
+    }
+    if which == Core::Pce {
+        // The TurboExpress pad: two buttons, I and II, with Select and Run.
+        // A six-button pad confuses games made for two.
+        core.set_option("pce_fast_default_joypad_type_p1", "2 Buttons");
+    }
+    if which == Core::Pokemini {
+        // Slot scales and filters the 96x64 picture itself, at 60 frames a
+        // second like the panel: PokeMini drops one frame in six of its 72.
+        // The grey shades come from its LCD's ghosting, so it stays analog.
+        core.set_option("pokemini_video_scale", "1x");
+        core.set_option("pokemini_lcdfilter", "none");
+        core.set_option("pokemini_60hz_mode", "enabled");
+        core.set_option("pokemini_lcdmode", "analog");
+        // The handheld's motor does the shaking, so the picture stays still.
+        core.set_option("pokemini_screen_shake_lv", "0");
+        core.set_option("pokemini_rumble_lv", "10");
+    }
+    if which == Core::Fake08 {
+        // Slot scales the 128x128 picture itself.
+        core.set_option("fake08_video_scale", "1x");
+    }
     if which == Core::Gambatte {
         core.set_option("gambatte_gb_hwmode", "Auto");
         for (key, value) in palette_options(which, palette.unwrap_or(GbColors::Auto)) {
@@ -341,9 +781,33 @@ pub fn apply_core_options(
             core.set_option(key, value);
         }
     }
+    if which == Core::Armgba {
+        armgba_options(core, bios);
+        // An original Game Boy game: Auto's Game Boy Color, or a Game Boy's screen.
+        if let Some(colors) = palette {
+            for (key, value) in armgba_palette(colors) {
+                core.set_option(key, value);
+            }
+        }
+        if let Some((key, value)) = colour_option(which, platform, colour) {
+            core.set_option(key, value);
+        }
+        for (key, value) in armgba_link_options(serial) {
+            core.set_option(key, value);
+        }
+    }
+    if matches!(which, Core::PokedaisyGba | Core::PokedaisyGbc) {
+        if let Some((key, value)) = colour_option(which, platform, colour) {
+            core.set_option(key, value);
+        }
+    }
     if which == Core::Gpsp {
         core.set_option("gpsp_serial", serial);
         core.set_option("gpsp_rtc_time_source", "system");
+        // slotPlus: gpSP's default became 32768 Hz (libretro/gpsp 8d268a6), and at that rate
+        // its PSG envelope, sweep and length clock (`gbc_sound_tick_step`) still steps as if
+        // it were 65536, so they run at half speed. Keep the rate gpSP was built around.
+        core.set_option("gpsp_sound_rate", "65536");
         if bios {
             core.set_option("gpsp_boot_mode", "bios");
         }
@@ -358,7 +822,138 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
+    #[test]
+    fn the_ds_gets_slots_nickname_cut_to_ten_and_the_zones_offset() {
+        let tokyo = slot_store::Zone::parse("Asia/Tokyo").unwrap();
+        let opts = ds_console_options("  Marigold Rosalind ", tokyo, 1_800_000_000);
+        assert_eq!(
+            opts,
+            vec![
+                ("dsperate_nickname", "Marigold R".to_string()),
+                ("dsperate_utc_offset", "540".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn with_no_nickname_the_ds_keeps_its_own_but_still_gets_the_time() {
+        let london = slot_store::Zone::parse("Europe/London").unwrap();
+        // 2026-07-01 12:00 UTC: British Summer Time.
+        let opts = ds_console_options("   ", london, 1_782_907_200);
+        assert_eq!(opts, vec![("dsperate_utc_offset", "60".to_string())]);
+    }
+
     static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn a_lynx_game_known_to_be_played_on_its_side_is_turned_whatever_its_dump() {
+        let root = tempfile::tempdir().unwrap();
+        for stem in [
+            "Klax (World)",
+            "Klax (USA, Europe)",
+            "Klax",
+            "Gauntlet - The Third Encounter (World)",
+            "KLAX (World) [!]",
+        ] {
+            assert_eq!(lynx_rotation(root.path(), stem), "270", "{stem}");
+        }
+        for stem in ["Lexis (USA)", "NFL Football (USA, Europe)"] {
+            assert_eq!(lynx_rotation(root.path(), stem), "90", "{stem}");
+        }
+    }
+
+    #[test]
+    fn other_lynx_games_are_left_to_the_core() {
+        let root = tempfile::tempdir().unwrap();
+        for stem in [
+            "Double Dragon (USA, Europe)",
+            "Klaxon (World)",
+            "Super Klax (World)",
+            "Gauntlet (World)",
+        ] {
+            assert_eq!(lynx_rotation(root.path(), stem), "auto", "{stem}");
+        }
+    }
+
+    #[test]
+    fn select_flips_the_layout_unless_the_core_was_given_it_to_turn_the_picture() {
+        for turn in ["auto", "0", "90", "180", "270"] {
+            assert!(lynx_select_toggles(turn), "{turn}");
+        }
+        assert!(!lynx_select_toggles("manual"));
+    }
+
+    #[test]
+    fn a_game_named_in_the_rotation_file_gets_what_the_file_says() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("Config")).unwrap();
+        std::fs::write(
+            root.path().join(LYNX_ROTATION_FILE),
+            "Klax (World) = auto\nDouble Dragon (USA, Europe) = 90\nLexis (USA) = Manual\nRaiden = sideways\n",
+        )
+        .unwrap();
+        assert_eq!(lynx_rotation(root.path(), "Klax (World)"), "auto");
+        assert_eq!(
+            lynx_rotation(root.path(), "Double Dragon (USA, Europe)"),
+            "90"
+        );
+        assert_eq!(lynx_rotation(root.path(), "Lexis (USA)"), "manual");
+        assert_eq!(lynx_rotation(root.path(), "Raiden"), "auto");
+    }
+
+    #[test]
+    fn beetle_neopop_and_fake08_write_their_own_saves_in_folders_of_their_own() {
+        for which in Core::ALL {
+            let own = matches!(which, Core::Ngp | Core::Fake08);
+            assert_eq!(writes_own_saves(which), own, "{which:?}");
+        }
+        let root = Path::new("/sd");
+        assert_eq!(save_dir_for(root, Core::Ngp), Path::new("/sd/Saves/NGP"));
+        assert_eq!(
+            save_dir_for(root, Core::Fake08),
+            Path::new("/sd/Saves/PICO8")
+        );
+        assert_eq!(save_dir_for(root, Core::Mgba), Path::new("/sd/Saves"));
+        assert_eq!(save_dir_for(root, Core::Gearsystem), Path::new("/sd/Saves"));
+    }
+
+    #[test]
+    fn beetle_lynx_and_gearsystem_have_no_frameskip_option() {
+        assert!(has_frameskip(Core::Mgba));
+        assert!(has_frameskip(Core::Gpsp));
+        assert!(has_frameskip(Core::Cygne));
+        assert!(!has_frameskip(Core::Lynx));
+        assert!(!has_frameskip(Core::Gearsystem));
+        assert!(!has_frameskip(Core::Ngp));
+        assert!(
+            has_frameskip(Core::Dsperate),
+            "our wrapper patch gives it one"
+        );
+        assert_eq!(option_prefix(Core::Dsperate), "dsperate");
+    }
+
+    #[test]
+    fn slotplus_s_other_cores_have_no_frame_blending() {
+        for which in [Core::Cygne, Core::Lynx] {
+            assert_eq!(blending_off(which), None, "{which:?}");
+        }
+    }
+
+    #[test]
+    fn each_core_prefixes_its_option_keys_the_way_its_source_does() {
+        assert_eq!(option_prefix(Core::Mgba), "mgba");
+        assert_eq!(option_prefix(Core::Gpsp), "gpsp");
+        // beetle-wswan names every key wswan_*, not cygne_*, and a key it does
+        // not know is dropped without a word.
+        assert_eq!(option_prefix(Core::Cygne), "wswan");
+        assert_eq!(option_prefix(Core::Lynx), "lynx");
+        assert_eq!(option_prefix(Core::Gearsystem), "gearsystem");
+        // beetle-ngp names its one option ngp_language.
+        assert_eq!(option_prefix(Core::Ngp), "ngp");
+        // beetle-pce-fast's keys start pce_fast_, not the core's own name.
+        assert_eq!(option_prefix(Core::Pce), "pce_fast");
+        assert!(has_frameskip(Core::Pce));
+    }
 
     #[test]
     fn palette_options_are_spelled_per_core() {
@@ -388,7 +983,7 @@ mod tests {
     fn gambatte_spells_blending_off_and_color_correction() {
         assert_eq!(
             blending_off(Core::Gambatte),
-            ("gambatte_mix_frames", "disabled")
+            Some(("gambatte_mix_frames", "disabled"))
         );
         assert_eq!(
             colour_option(Core::Gambatte, Platform::Gbc, true),
@@ -408,9 +1003,12 @@ mod tests {
     fn each_core_spells_frame_blending_off_its_own_way() {
         assert_eq!(
             blending_off(Core::Mgba),
-            ("mgba_interframe_blending", "OFF")
+            Some(("mgba_interframe_blending", "OFF"))
         );
-        assert_eq!(blending_off(Core::Gpsp), ("gpsp_frame_mixing", "disabled"));
+        assert_eq!(
+            blending_off(Core::Gpsp),
+            Some(("gpsp_frame_mixing", "disabled"))
+        );
     }
 
     #[test]
@@ -434,6 +1032,34 @@ mod tests {
     }
 
     #[test]
+    fn pokedaisys_gba_core_takes_armgbas_colour_correction() {
+        assert_eq!(
+            colour_option(Core::PokedaisyGba, Platform::PdGba, true),
+            Some(("armgba_color_correction", "enabled"))
+        );
+        assert_eq!(
+            colour_option(Core::PokedaisyGba, Platform::PdGba, false),
+            Some(("armgba_color_correction", "disabled"))
+        );
+    }
+
+    /// slotPlus 3.3: PokeDaisy's Game Boy core takes the option slotPlus's patch gives it, for
+    /// Game Boy and Game Boy Color games alike.
+    #[test]
+    fn pokedaisys_game_boy_core_takes_its_patchs_colour_correction() {
+        for platform in [Platform::PdGb, Platform::PdGbc] {
+            assert_eq!(
+                colour_option(Core::PokedaisyGbc, platform, true),
+                Some(("pokedaisy_gb_color_correction", "enabled"))
+            );
+            assert_eq!(
+                colour_option(Core::PokedaisyGbc, platform, false),
+                Some(("pokedaisy_gb_color_correction", "disabled"))
+            );
+        }
+    }
+
+    #[test]
     fn mgba_uses_gbc_correction_for_game_boy_games() {
         assert_eq!(
             colour_option(Core::Mgba, Platform::Gb, true),
@@ -446,22 +1072,13 @@ mod tests {
     }
 
     #[test]
-    fn candidates_try_the_core_dir_first() {
-        let _g = lock();
-        std::env::remove_var(CORE_ENV);
-        let dir = PathBuf::from("/data/app/cfw.slot/lib/arm64");
-        let found = candidates(Path::new("/root"), Core::Gpsp, Some(&dir));
-        assert_eq!(found[0], dir.join("libgpsp_libretro.so"));
-    }
-
-    #[test]
     fn candidates_search_the_named_cores_own_filename_only() {
         let _g = lock();
         std::env::remove_var(CORE_ENV);
 
         let root = Path::new("/root");
-        let mgba = candidates(root, Core::Mgba, None);
-        let gpsp = candidates(root, Core::Gpsp, None);
+        let mgba = candidates(root, Core::Mgba);
+        let gpsp = candidates(root, Core::Gpsp);
         assert_ne!(mgba, gpsp, "the two cores searched the same paths");
         assert!(!mgba.is_empty());
         assert!(!gpsp.is_empty());
@@ -481,7 +1098,7 @@ mod tests {
         std::env::remove_var(CORE_ENV);
         let root = Path::new("/some/content/root");
         assert_eq!(
-            candidates(root, Core::Gpsp, None)[0],
+            candidates(root, Core::Gpsp)[0],
             root.join("System").join(dylib_name(Core::Gpsp)),
         );
     }
@@ -491,8 +1108,8 @@ mod tests {
         let _g = lock();
         std::env::set_var(CORE_ENV, "/dev/null/named-core");
         let root = Path::new("/root");
-        let mgba = candidates(root, Core::Mgba, None);
-        let gpsp = candidates(root, Core::Gpsp, None);
+        let mgba = candidates(root, Core::Mgba);
+        let gpsp = candidates(root, Core::Gpsp);
         std::env::remove_var(CORE_ENV);
         assert_eq!(mgba, vec![PathBuf::from("/dev/null/named-core")]);
         assert_eq!(

@@ -64,6 +64,7 @@ fn pink() -> slot_store::ShellChoice {
         outline: slot_store::Outline::Auto,
         colour: [0xec, 0x94, 0xb4],
         finish: slot_store::ShellFinish::Solid,
+        back: None,
     }
 }
 
@@ -548,7 +549,7 @@ fn shortcuts_fire_in_the_studio() {
     a.apply(Action::SelectTap);
     let t = a.now();
     a.tick_ms(t + 400);
-    let level = a.brightness();
+    let (level, blue) = (a.brightness(), a.blue_light());
     let count = |a: &slot::app::App| {
         let mut out = Vec::new();
         a.draw(&mut out);
@@ -556,7 +557,9 @@ fn shortcuts_fire_in_the_studio() {
     };
     let before = count(&a);
     a.apply(Action::BrightnessUp);
+    a.apply(Action::BlueLightUp);
     assert_ne!(a.brightness(), level);
+    assert_ne!(a.blue_light(), blue);
     assert!(a.studio().is_some());
     assert!(count(&a) > before, "no HUD over the studio");
 }

@@ -6,6 +6,7 @@ use crate::core::CoreError;
 
 pub const API_VERSION: c_uint = 1;
 
+pub const SET_ROTATION: c_uint = 1;
 pub const GET_CAN_DUPE: c_uint = 3;
 pub const GET_SYSTEM_DIRECTORY: c_uint = 9;
 pub const SET_PIXEL_FORMAT: c_uint = 10;
@@ -16,6 +17,43 @@ pub const GET_RUMBLE_INTERFACE: c_uint = 23;
 pub const GET_LOG_INTERFACE: c_uint = 27;
 pub const GET_SAVE_DIRECTORY: c_uint = 31;
 pub const SET_AUDIO_BUFFER_STATUS_CALLBACK: c_uint = 62;
+pub const SET_MEMORY_MAPS: c_uint = 36 | 0x10000;
+pub const GET_FASTFORWARDING: c_uint = 49 | 0x10000;
+pub const GET_THROTTLE_STATE: c_uint = 71 | 0x10000;
+
+pub const THROTTLE_NONE: c_uint = 0;
+pub const THROTTLE_FAST_FORWARD: c_uint = 2;
+pub const THROTTLE_REWINDING: c_uint = 4;
+
+/// `struct retro_throttle_state`.
+#[repr(C)]
+pub struct ThrottleState {
+    pub mode: c_uint,
+    pub rate: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct MemoryDescriptor {
+    pub flags: u64,
+    pub ptr: *mut c_void,
+    pub offset: usize,
+    pub start: usize,
+    pub select: usize,
+    pub disconnect: usize,
+    pub len: usize,
+    pub addrspace: *const c_char,
+}
+
+// Descriptors move with the exclusively owned LibretroCore. They are read only between
+// calls on its emulator thread and are discarded before the core's memory is freed.
+unsafe impl Send for MemoryDescriptor {}
+
+#[repr(C)]
+pub struct MemoryMap {
+    pub descriptors: *const MemoryDescriptor,
+    pub num_descriptors: c_uint,
+}
 pub const SET_NETPACKET_INTERFACE: c_uint = 78;
 
 pub const RUMBLE_STRONG: c_uint = 0;
@@ -24,7 +62,13 @@ pub const RUMBLE_WEAK: c_uint = 1;
 pub const PIXEL_FORMAT_XRGB8888: c_uint = 1;
 pub const PIXEL_FORMAT_RGB565: c_uint = 2;
 pub const DEVICE_JOYPAD: c_uint = 1;
+pub const DEVICE_POINTER: c_uint = 6;
+pub const POINTER_X: c_uint = 0;
+pub const POINTER_Y: c_uint = 1;
+pub const POINTER_PRESSED: c_uint = 2;
 pub const MEMORY_SAVE_RAM: c_uint = 0;
+/// The console's main RAM, for a core that publishes no memory map.
+pub const MEMORY_SYSTEM_RAM: c_uint = 2;
 pub const MEMORY_RTC: c_uint = 1;
 pub const JOYPAD_MASK: c_uint = 256;
 
@@ -33,6 +77,28 @@ pub const NETPACKET_RELIABLE: i32 = 1 << 0;
 pub const NETPACKET_UNSEQUENCED: i32 = 1 << 1;
 pub const NETPACKET_FLUSH_HINT: i32 = 1 << 2;
 pub const NETPACKET_BROADCAST: u16 = 0xFFFF;
+
+/// retro_system_info.
+#[repr(C)]
+pub struct SystemInfo {
+    pub library_name: *const c_char,
+    pub library_version: *const c_char,
+    pub valid_extensions: *const c_char,
+    pub need_fullpath: bool,
+    pub block_extract: bool,
+}
+
+impl Default for SystemInfo {
+    fn default() -> SystemInfo {
+        SystemInfo {
+            library_name: std::ptr::null(),
+            library_version: std::ptr::null(),
+            valid_extensions: std::ptr::null(),
+            need_fullpath: false,
+            block_extract: false,
+        }
+    }
+}
 
 #[repr(C)]
 pub struct GameInfo {
@@ -130,6 +196,8 @@ pub struct Api {
     pub deinit: unsafe extern "C" fn(),
     pub api_version: unsafe extern "C" fn() -> c_uint,
     pub get_system_av_info: unsafe extern "C" fn(*mut SystemAvInfo),
+    /// slotPlus 3.3: for need_fullpath. Every core has it; Option for test libraries.
+    pub get_system_info: Option<unsafe extern "C" fn(*mut SystemInfo)>,
     pub set_environment: unsafe extern "C" fn(EnvironmentFn),
     pub set_video_refresh: unsafe extern "C" fn(VideoRefreshFn),
     pub set_audio_sample: unsafe extern "C" fn(AudioSampleFn),
@@ -146,6 +214,9 @@ pub struct Api {
     pub unserialize: unsafe extern "C" fn(*const c_void, usize) -> bool,
     pub get_memory_data: unsafe extern "C" fn(c_uint) -> *mut c_void,
     pub get_memory_size: unsafe extern "C" fn(c_uint) -> usize,
+    /// slotPlus: the WonderSwan's lit LCD icons (port 0x15), from slotPlus's own
+    /// build of Cygne. No other core has it.
+    pub lcd_icons: Option<unsafe extern "C" fn() -> u8>,
 }
 
 impl Api {
@@ -161,6 +232,10 @@ impl Api {
             deinit: get!("retro_deinit"),
             api_version: get!("retro_api_version"),
             get_system_av_info: get!("retro_get_system_av_info"),
+            get_system_info: lib
+                .get::<unsafe extern "C" fn(*mut SystemInfo)>(b"retro_get_system_info\0")
+                .ok()
+                .map(|f| *f),
             set_environment: get!("retro_set_environment"),
             set_video_refresh: get!("retro_set_video_refresh"),
             set_audio_sample: get!("retro_set_audio_sample"),
@@ -177,6 +252,10 @@ impl Api {
             unserialize: get!("retro_unserialize"),
             get_memory_data: get!("retro_get_memory_data"),
             get_memory_size: get!("retro_get_memory_size"),
+            lcd_icons: lib
+                .get::<unsafe extern "C" fn() -> u8>(b"retro_slot_wswan_lcd_icons\0")
+                .ok()
+                .map(|f| *f),
         })
     }
 }

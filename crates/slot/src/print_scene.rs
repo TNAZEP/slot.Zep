@@ -5,7 +5,7 @@ use crate::app::shift_down;
 use slot_gfx::{paper_flap_shows, Canvas, Compositor, Draw, GfxError, TexId, OUT_H, OUT_W};
 use slot_input::Millis;
 use slot_ui::{
-    cover_bytes, default_background, ease, receipt_blank_at, receipt_face_at, ReceiptText, UndoFace,
+    cover_bytes, default_background, ease, receipt_blank, receipt_face, ReceiptText, UndoFace,
 };
 
 const SLIDE: Millis = 260;
@@ -42,6 +42,12 @@ const FEED_Y: f32 = 302.0;
 const REST_X: f32 = 442.0 + SHEET_W;
 const REST_Y: f32 = 37.0 + SHEET_H;
 const BELOW: f32 = 960.0;
+/// slotPlus 3.4: an achievement list comes back half as large again, centred, its top just
+/// under the screen's top edge, so its list is easier to read.
+const LARGE: f32 = 1.5;
+const LARGE_X: f32 = (640.0 - SHEET_W * LARGE) / 2.0 + SHEET_W * LARGE;
+const LARGE_Y: f32 = 6.0 + SHEET_H * LARGE;
+const LARGE_BELOW: f32 = BELOW + SHEET_H * (LARGE - 1.0);
 const CARRY_DX: f32 = 170.0;
 const CARRY_DY: f32 = 640.0;
 const FOLD_FROM: f32 = -40.0;
@@ -84,6 +90,7 @@ pub struct PrintScene {
     hushed: bool,
     skipped: bool,
     ahead: Millis,
+    large: bool,
 }
 
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
@@ -124,6 +131,15 @@ fn resting(y: f32, lift: f32) -> Paper {
     }
 }
 
+/// slotPlus 3.4: the larger sheet, laid down in the middle.
+fn resting_large(y: f32, lift: f32) -> Paper {
+    Paper {
+        pivot: (LARGE_X, y),
+        scale: LARGE,
+        ..resting(y, lift)
+    }
+}
+
 fn ripping(a: Millis) -> Paper {
     let p = ratio(a, RIP);
     let fold = lerp(FOLD_FROM, FOLD_TO, p * p * (1.6 - 0.6 * p));
@@ -144,7 +160,7 @@ fn carried(a: Millis) -> Paper {
     }
 }
 
-fn opening(t: Millis) -> PrintFrame {
+fn opening(t: Millis, large: bool) -> PrintFrame {
     let up = PrintFrame {
         slide: 0.0,
         printer_y: 0.0,
@@ -193,10 +209,18 @@ fn opening(t: Millis) -> PrintFrame {
             paper_in_front: true,
             ..up
         },
+        t if t < REST_AT && large => {
+            let e = eout(ratio(t - RETURN_AT, RETURN));
+            front(resting_large(
+                lerp(LARGE_BELOW, LARGE_Y, e),
+                lerp(16.0, 9.0, e),
+            ))
+        }
         t if t < REST_AT => {
             let e = eout(ratio(t - RETURN_AT, RETURN));
             front(resting(lerp(BELOW, REST_Y, e), lerp(16.0, 9.0, e)))
         }
+        _ if large => front(resting_large(LARGE_Y, 9.0)),
         _ => front(resting(REST_Y, 9.0)),
     }
 }
@@ -218,7 +242,8 @@ fn closing_time(base: &PrintFrame) -> Millis {
 fn cleared(base: &PrintFrame, paper: Paper, a: f32) -> Paper {
     let y = paper.pivot.1;
     let to = match base.paper_in_front {
-        true => BELOW,
+        // A sheet shown larger goes deeper, to be wholly off screen.
+        true => BELOW + SHEET_H * (paper.scale - 1.0).max(0.0),
         false => y + BELOW - REST_Y,
     };
     Paper {
@@ -282,7 +307,13 @@ impl PrintScene {
             hushed: false,
             skipped: false,
             ahead: 0,
+            large: false,
         }
+    }
+
+    /// slotPlus 3.4: the sheet comes back larger and centred (an achievement list).
+    pub fn set_large(&mut self, large: bool) {
+        self.large = large;
     }
 
     fn elapsed(&self, now: Millis) -> Millis {
@@ -315,11 +346,16 @@ impl PrintScene {
         }
     }
 
+    /// slotPlus: the sheet has been printed, torn off and laid down, and is still there.
+    pub fn at_rest(&self, now: Millis) -> bool {
+        self.stop.is_none() && self.elapsed(now) >= REST_AT
+    }
+
     pub fn frame(&self, now: Millis) -> PrintFrame {
         let t = self.elapsed(now);
         match self.stop.map(closes_from) {
-            Some(from) if t >= from => closing(&opening(from), t - from),
-            _ => opening(t),
+            Some(from) if t >= from => closing(&opening(from, self.large), t - from),
+            _ => opening(t, self.large),
         }
     }
 
@@ -327,7 +363,7 @@ impl PrintScene {
         let t = self.elapsed(now);
         self.stop
             .map(closes_from)
-            .is_some_and(|from| t >= from + closing_time(&opening(from)))
+            .is_some_and(|from| t >= from + closing_time(&opening(from, self.large)))
     }
 
     pub fn cues(&mut self, now: Millis) -> Vec<Cue> {
@@ -394,12 +430,12 @@ fn lamp_disc() -> UndoFace {
     }
 }
 
-pub fn print_art(job: PaperJob, scale: f32) -> Option<PrintArt> {
+pub fn print_art(job: PaperJob) -> Option<PrintArt> {
     let paper = match job {
-        PaperJob::Code { modules, text } => receipt_face_at(&modules, &text, scale),
+        PaperJob::Code { modules, text } => receipt_face(&modules, &text),
         PaperJob::Blank(lines) => {
-            let lines: Vec<&str> = lines.iter().map(|s| slot_ui::i18n::tr(s)).collect();
-            receipt_blank_at(&lines, scale)
+            let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+            receipt_blank(&lines)
         }
     };
     Some(PrintArt { paper })
@@ -425,12 +461,8 @@ pub struct PrintArtWorker {
 }
 
 impl PrintArtWorker {
-    pub fn spawn(job: PaperJob, scale: f32) -> PrintArtWorker {
-        let language = slot_ui::i18n::language();
-        PrintArtWorker::spawn_with(move || {
-            slot_ui::i18n::set_language(language);
-            print_art(job, scale)
-        })
+    pub fn spawn(job: PaperJob) -> PrintArtWorker {
+        PrintArtWorker::spawn_with(move || print_art(job))
     }
 
     pub fn spawn_with(build: impl FnOnce() -> Option<PrintArt> + Send + 'static) -> PrintArtWorker {
@@ -469,6 +501,8 @@ pub struct PrintTextures {
     front: TexId,
     paper: TexId,
     lamp: (TexId, u32),
+    /// slotPlus 3.4: the readable achievement list.
+    easy: TexId,
 }
 
 impl PrintTextures {
@@ -479,6 +513,7 @@ impl PrintTextures {
             printer: c.create_texture(OUT_W, OUT_H, &art.printer),
             front: c.create_texture(OUT_W, OUT_H, &art.front),
             paper: c.create_texture(1, 1, &[0; 4]),
+            easy: c.create_texture_nearest(1, 1, &[0; 4]),
             lamp: (
                 c.create_texture(art.lamp.w, art.lamp.h, &art.lamp.rgba),
                 art.lamp.w,
@@ -491,7 +526,29 @@ impl PrintTextures {
     }
 
     pub fn set_paper(&self, c: &mut Compositor, art: &PrintArt) {
-        c.update_texture(self.paper, art.paper.w, art.paper.h, &art.paper.rgba);
+        self.set_paper_face(c, &art.paper);
+    }
+
+    /// slotPlus 3.4: the readable achievement list, as it scrolls.
+    pub fn set_easy_face(&self, c: &mut Compositor, face: &UndoFace) {
+        c.update_texture(self.easy, face.w, face.h, &face.rgba);
+    }
+
+    /// slotPlus 3.4: the readable list laid over the whole scene at `alpha`.
+    pub fn easy_draw(&self, canvas: Canvas, alpha: f32) -> Draw {
+        Draw::Tex {
+            x: canvas.centred(SCENE_W),
+            y: canvas.inset_y(),
+            w: SCENE_W,
+            h: OUT_H as f32,
+            tex: self.easy,
+            alpha,
+        }
+    }
+
+    /// slotPlus: put a sheet straight on the paper, as the achievement printout scrolls.
+    pub fn set_paper_face(&self, c: &mut Compositor, face: &UndoFace) {
+        c.update_texture(self.paper, face.w, face.h, &face.rgba);
     }
 }
 
@@ -575,5 +632,46 @@ fn scene_draws(f: &PrintFrame, tex: &PrintTextures, canvas: Canvas, out: &mut Ve
     }
     if paper_flap_shows(paper.fold) {
         out.push(paper_draw(tex.paper, paper, shift, true));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Where a paper's sheet sits on screen: left, top, right, bottom.
+    fn bounds(p: &Paper) -> (f32, f32, f32, f32) {
+        let (w, h) = (SHEET_W * p.scale, SHEET_H * p.scale);
+        (p.pivot.0 - w, p.pivot.1 - h, p.pivot.0, p.pivot.1)
+    }
+
+    /// slotPlus 3.4: an achievement list's sheet comes back larger, centred and on screen,
+    /// and grows only while it's out of sight.
+    #[test]
+    fn the_larger_sheet_grows_out_of_sight_and_comes_back_centred() {
+        let rest = opening(REST_AT, true).paper.unwrap();
+        assert_eq!(rest.scale, LARGE);
+        let (l, t, r, b) = bounds(&rest);
+        assert!((l - (640.0 - r)).abs() < 1.0, "centred: {l} to {r}");
+        assert!(t >= 0.0 && t < 12.0, "its top just under the screen's: {t}");
+        assert!(b > 480.0, "running off the bottom: {b}");
+
+        let back = opening(RETURN_AT, true).paper.unwrap();
+        assert_eq!(back.scale, LARGE);
+        assert!(bounds(&back).1 >= 480.0, "already larger, below the screen");
+        assert!(
+            opening(GAP_AT, true).paper.is_none(),
+            "out of sight between"
+        );
+
+        let small = opening(REST_AT, false).paper.unwrap();
+        assert_eq!(small.scale, 1.0, "other prints come back as before");
+    }
+
+    #[test]
+    fn the_larger_sheet_goes_wholly_off_screen_when_put_away() {
+        let base = opening(REST_AT, true);
+        let gone = cleared(&base, base.paper.unwrap(), 1.0);
+        assert!(bounds(&gone).1 >= 480.0, "top at {}", bounds(&gone).1);
     }
 }

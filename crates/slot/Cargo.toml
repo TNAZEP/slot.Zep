@@ -9,11 +9,14 @@ license.workspace = true
 default = ["host"]
 host = ["dep:winit", "dep:cpal", "dep:gilrs", "slot-gfx/host"]
 device = ["slot-gfx/device"]
-android = []
 romm = []
 nds = ["slot-store/nds", "slot-ui/nds"]
+# slotPlus Core: Ultra set up for you, with fewer rows (`edition`).
+core = []
 
 [dependencies]
+slot-achievements = { path = "../slot-achievements" }
+fontdue = { workspace = true }
 slot-gfx = { path = "../slot-gfx", default-features = false }
 slot-input = { path = "../slot-input" }
 slot-power = { path = "../slot-power" }
@@ -39,6 +42,7 @@ crc32fast = { workspace = true }
 flate2 = { workspace = true }
 jpeg-decoder = { workspace = true }
 image-webp = { workspace = true }
+symphonia = { workspace = true }
 
 [dev-dependencies]
 slot-gfx = { path = "../slot-gfx", default-features = false, features = ["test-support"] }

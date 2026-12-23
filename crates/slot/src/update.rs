@@ -9,6 +9,27 @@ use sha2::{Digest, Sha256};
 
 pub const STAGING: &str = "System.new";
 pub const MANIFEST: &str = ".manifest";
+/// slotPlus 3.4: the version an update replaced, kept by the launcher until the next one.
+pub const PREVIOUS: &str = "System.previous";
+/// Starts of a new version that hasn't drawn its first frame yet (the launcher counts them).
+pub const UNPROVEN: &str = "Cache/update.unproven";
+/// Left by the launcher when a new version never started and it put the one before back.
+pub const ROLLED_BACK: &str = "Cache/update.rolledback";
+
+/// slotPlus 3.4: this version drew its first frame, so the launcher keeps it.
+pub fn proven(root: &Path) {
+    match std::fs::remove_file(root.join(UNPROVEN)) {
+        Ok(()) => eprintln!("slot: update: the new version started"),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => eprintln!("slot: update: {e}"),
+    }
+}
+
+/// slotPlus 3.4: whether the launcher put this version back after an update that never
+/// started; said once.
+pub fn take_rolled_back(root: &Path) -> bool {
+    std::fs::remove_file(root.join(ROLLED_BACK)).is_ok()
+}
 const REQUIRED: [&str; 5] = [
     "slot",
     "launch_frontend.sh",
@@ -68,6 +89,7 @@ impl Device {
         }
     }
 
+    #[allow(dead_code)] // slotPlus picks its zip by edition
     fn zip_suffix(self) -> &'static str {
         match self {
             Device::H700 => "h700",
@@ -76,30 +98,40 @@ impl Device {
     }
 }
 
-pub fn parse_release(json: &str, device: Device) -> Result<Release, UpdateFail> {
+/// slotPlus: the release is slotPlus's, with one zip for each edition, and this build takes
+/// its own edition's (`crate::edition`). `device` is Slot's; slotPlus ships only the H700.
+pub fn parse_release(json: &str, _device: Device) -> Result<Release, UpdateFail> {
+    parse_edition(json, crate::edition::KEY, crate::edition::ZIP)
+}
+
+/// slotPlus: the other edition's zip on the same release, to switch to.
+pub fn parse_other_edition(json: &str) -> Option<Release> {
+    if !crate::edition::OFFERS_OTHER {
+        return None;
+    }
+    parse_edition(json, crate::edition::OTHER_KEY, crate::edition::OTHER_ZIP).ok()
+}
+
+fn parse_edition(json: &str, key: &str, want_zip: &str) -> Result<Release, UpdateFail> {
     let v: serde_json::Value = serde_json::from_str(json).map_err(|_| UpdateFail::Bad)?;
-    let channel = match &v["current"] {
-        serde_json::Value::Null => &v["stable"],
-        current => current,
-    };
-    let version = channel["version"]
+    let stable = &v["stable"];
+    let version = stable["version"]
         .as_str()
         .ok_or(UpdateFail::Bad)?
         .to_string();
-    let tag = channel["tag"].as_str().ok_or(UpdateFail::Bad)?;
-    let asset = match device {
-        Device::H700 => channel,
-        Device::RgDsPlus => &channel["rgdsplus"],
-    };
-    let zip = asset["zip"].as_str().ok_or(UpdateFail::Bad)?;
-    if slot_parts(&version).is_none()
-        || tag != format!("v{version}")
-        || zip != format!("slot-v{version}-{}.zip", device.zip_suffix())
-    {
+    let tag = stable["tag"].as_str().ok_or(UpdateFail::Bad)?;
+    if slot_parts(&version).is_none() || tag != format!("v{version}") {
         return Err(UpdateFail::Bad);
     }
-    let size = asset["size"].as_u64().ok_or(UpdateFail::Bad)?;
-    let sha256 = asset["sha256"]
+    let ours = &stable[key];
+    let zip = ours["zip"].as_str().ok_or(UpdateFail::Bad)?;
+    let suffix = if key == "core" { "core-h700" } else { "h700" };
+    let expected = format!("slot-v{version}-{suffix}.zip");
+    if zip != expected && (version.contains('_') || zip != want_zip) {
+        return Err(UpdateFail::Bad);
+    }
+    let size = ours["size"].as_u64().ok_or(UpdateFail::Bad)?;
+    let sha256 = ours["sha256"]
         .as_str()
         .and_then(hex32)
         .ok_or(UpdateFail::Bad)?;
@@ -148,8 +180,13 @@ fn hex32(s: &str) -> Option<[u8; 32]> {
     Some(out)
 }
 
+/// A version's numbers in order. slotPlus's carry Slot's and then its own:
+/// `1.13.0-plus2.5` is 1, 13, 0, 2, 5, so it is newer than plain Slot 1.13.0.
 fn parts(v: &str) -> Option<Vec<u64>> {
-    v.split('.').map(|p| p.parse().ok()).collect()
+    v.replacen("-plus", ".", 1)
+        .split('.')
+        .map(|p| p.parse().ok())
+        .collect()
 }
 
 // Keep BaseOS validation on plain dotted versions. Slot also accepts YY.MM_VV.
@@ -271,6 +308,8 @@ pub enum UpdateJob {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UpdateEvent {
     Available(Vec<Release>),
+    /// slotPlus: the other edition can be switched to. Sent before the check's answer.
+    OtherEdition(Release),
     UpToDate,
     Progress(u64),
     Staged,
@@ -333,8 +372,8 @@ impl<R: Read> Read for Stoppable<R> {
 }
 
 pub const WIFI_CONF: &str = "Config/wifi.conf";
-pub const LATEST: &str =
-    "https://github.com/TNAZEP/slot.Zep/releases/latest/download/versions.json";
+// slotPlus updates from its own releases, never Slot's, which would replace it with Slot.
+pub const LATEST: &str = "https://github.com/TNAZEP/slot.Zep/releases/latest/download/versions.json";
 const RELEASES: &str = "https://github.com/TNAZEP/slot.Zep/releases/download";
 const BASEOS_RELEASES: &str = "https://github.com/pvaibhav/BaseOS/releases/download";
 
@@ -387,15 +426,32 @@ pub fn check_with(
     fetch: &mut dyn FnMut(&str) -> Result<Vec<u8>, UpdateFail>,
     running: Running,
 ) -> UpdateEvent {
+    check_editions_with(now_unix, fetch, running).0
+}
+
+/// The check, and the other edition's build on the same release when there is one.
+pub fn check_editions_with(
+    now_unix: u64,
+    fetch: &mut dyn FnMut(&str) -> Result<Vec<u8>, UpdateFail>,
+    running: Running,
+) -> (UpdateEvent, Option<Release>) {
     if clock_is_wrong(now_unix) {
-        return UpdateEvent::Failed(UpdateFail::Clock);
+        return (UpdateEvent::Failed(UpdateFail::Clock), None);
     }
     let body = match fetch(LATEST).and_then(|b| String::from_utf8(b).map_err(|_| UpdateFail::Bad)) {
         Ok(body) => body,
-        Err(e) => return UpdateEvent::Failed(e),
+        Err(e) => return (UpdateEvent::Failed(e), None),
     };
+    let other = parse_other_edition(&body).map(|r| Release {
+        running: running.slot.to_string(),
+        ..r
+    });
+    (check_body(&body, running), other)
+}
+
+fn check_body(body: &str, running: Running) -> UpdateEvent {
     let device = Device::of_target(running.baseos.map_or("", |(target, _)| target));
-    let slot = match parse_release(&body, device) {
+    let slot = match parse_release(body, device) {
         Ok(r) => Release {
             running: running.slot.to_string(),
             ..r
@@ -404,7 +460,7 @@ pub fn check_with(
     };
     let baseos = running
         .baseos
-        .and_then(|(target, version)| parse_baseos(&body, target, version));
+        .and_then(|(target, version)| parse_baseos(body, target, version));
     let offers: Vec<Release> = std::iter::once(slot)
         .chain(baseos)
         .filter(|r| newer(&r.version, &r.running))
@@ -696,14 +752,18 @@ fn run(root: &Path, job: &UpdateJob, ticket: &Ticket, tx: &Sender<UpdateEvent>) 
         UpdateJob::Check => {
             let target = crate::baseos::var("BASEOS_TARGET");
             let version = crate::baseos::var("BASEOS_VERSION");
-            check_with(
+            let (event, other) = check_editions_with(
                 now_unix(),
                 &mut |url| fetch(url, API_TIMEOUT, &mut |_| {}),
                 Running {
                     slot: crate::build_info::Build::current().version,
                     baseos: target.as_deref().zip(version.as_deref()),
                 },
-            )
+            );
+            if let Some(other) = other {
+                let _ = tx.send(UpdateEvent::OtherEdition(other));
+            }
+            event
         }
         UpdateJob::Install(release) => {
             let mut report = |got| {
@@ -713,7 +773,7 @@ fn run(root: &Path, job: &UpdateJob, ticket: &Ticket, tx: &Sender<UpdateEvent>) 
                 Kind::Slot => install_with(
                     root,
                     &mut |url| {
-                        fetch_until(url, DOWNLOAD_TIMEOUT, ticket, &mut report)
+                        fetch_until(url, UPDATE_TIMEOUT, ticket, &mut report)
                             .and_then(|bytes| committed(ticket, bytes))
                     },
                     release,
@@ -785,7 +845,11 @@ pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const ONLINE_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) const API_TIMEOUT: Duration = Duration::from_secs(15);
 pub(crate) const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
-pub(crate) const DOWNLOAD_LIMIT: u64 = 64 * 1024 * 1024;
+// slotPlus 3.3.1: room for bigger zips, and for slower Wi-Fi. Until 3.3 an update had
+// DOWNLOAD_TIMEOUT and 64 MiB, which cards on 3.3 and older keep: the release workflow
+// keeps every zip under 64 MiB so those cards can still update.
+pub(crate) const UPDATE_TIMEOUT: Duration = Duration::from_secs(600);
+pub(crate) const DOWNLOAD_LIMIT: u64 = 256 * 1024 * 1024;
 const RANGE_TIMEOUT: Duration = Duration::from_secs(90);
 const RANGE_BYTES: u64 = 4 * 1024 * 1024;
 
@@ -864,5 +928,143 @@ pub(crate) fn request_fail(e: &ureq::Error) -> UpdateFail {
     match text.contains("Expired") || text.contains("NotValidYet") {
         true => UpdateFail::Clock,
         false => UpdateFail::Offline,
+    }
+}
+
+/// slotPlus 3.4: what the shelf's own look for a newer version has found, kept on the card. While
+/// Wi-Fi is up for something else, the shelf looks once a day; a newer version puts the blue dot on
+/// Online and Check for Updates (till Check for Updates is opened) and is told in a toast, at most
+/// once a day and three times for that version.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Notice {
+    /// When it last looked, in seconds.
+    pub checked: u64,
+    /// The newest version found, or empty when up to date.
+    pub version: String,
+    /// How many times its toast has shown, and when it last did.
+    pub toasts: u32,
+    pub toasted: u64,
+    /// Check for Updates was opened with this version out: its dot is cleared.
+    pub seen: String,
+}
+
+pub const NOTICE: &str = "Cache/update_notice.txt";
+/// How often it looks, and its toast shows.
+pub const NOTICE_EVERY: u64 = 24 * 60 * 60;
+pub const NOTICE_TOASTS: u32 = 3;
+
+impl Notice {
+    pub fn read(root: &Path) -> Notice {
+        let text = std::fs::read_to_string(root.join(NOTICE)).unwrap_or_default();
+        let mut n = Notice::default();
+        for line in text.lines() {
+            let Some((k, v)) = line.split_once('=') else {
+                continue;
+            };
+            let v = v.trim();
+            match k.trim() {
+                "checked" => n.checked = v.parse().unwrap_or(0),
+                "version" => n.version = v.to_string(),
+                "toasts" => n.toasts = v.parse().unwrap_or(0),
+                "toasted" => n.toasted = v.parse().unwrap_or(0),
+                "seen" => n.seen = v.to_string(),
+                _ => {}
+            }
+        }
+        n
+    }
+
+    pub fn write(&self, root: &Path) {
+        let text = format!(
+            "checked={}\nversion={}\ntoasts={}\ntoasted={}\nseen={}\n",
+            self.checked, self.version, self.toasts, self.toasted, self.seen
+        );
+        let path = root.join(NOTICE);
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(path, text);
+    }
+
+    /// Whether it's time to look again.
+    pub fn due(&self, now: u64) -> bool {
+        now.saturating_sub(self.checked) >= NOTICE_EVERY
+    }
+
+    /// A look found `version` out (newer than the running one): whether to show the toast now.
+    pub fn found(&mut self, version: &str, now: u64) -> bool {
+        if self.version != version {
+            self.version = version.to_string();
+            self.toasts = 0;
+            self.toasted = 0;
+        }
+        let toast = self.toasts < NOTICE_TOASTS && now.saturating_sub(self.toasted) >= NOTICE_EVERY;
+        if toast {
+            self.toasts += 1;
+            self.toasted = now;
+        }
+        toast
+    }
+
+    /// Up to date: nothing waits.
+    pub fn up_to_date(&mut self) {
+        self.version.clear();
+        self.toasts = 0;
+        self.toasted = 0;
+    }
+
+    /// Whether the dot shows: a newer version found, not the one running, and Check for Updates
+    /// not yet opened for it.
+    pub fn dot(&self, running: &str) -> bool {
+        !self.version.is_empty() && self.version != running && self.seen != self.version
+    }
+}
+
+#[cfg(test)]
+mod notice_tests {
+    use super::*;
+
+    const DAY: u64 = NOTICE_EVERY;
+
+    #[test]
+    fn the_toast_shows_at_most_once_a_day_and_three_times_a_version() {
+        let mut n = Notice::default();
+        let t0 = 10 * DAY;
+        assert!(n.found("v2", t0));
+        assert!(!n.found("v2", t0 + DAY / 2), "not twice in a day");
+        assert!(n.found("v2", t0 + DAY));
+        assert!(n.found("v2", t0 + 2 * DAY));
+        assert!(!n.found("v2", t0 + 3 * DAY), "three times at most");
+        assert!(!n.found("v2", t0 + 9 * DAY));
+        assert!(n.found("v3", t0 + 9 * DAY), "a newer version starts again");
+    }
+
+    #[test]
+    fn the_dot_shows_till_check_for_updates_is_opened_or_the_update_is_in() {
+        let mut n = Notice::default();
+        assert!(!n.dot("v1"));
+        n.found("v2", DAY);
+        assert!(n.dot("v1"));
+        assert!(!n.dot("v2"), "updated");
+        n.seen = "v2".into();
+        assert!(!n.dot("v1"), "opened");
+        n.found("v3", 3 * DAY);
+        assert!(n.dot("v1"), "back for a newer one");
+        n.up_to_date();
+        assert!(!n.dot("v1"));
+    }
+
+    #[test]
+    fn it_is_kept_on_the_card() {
+        let d = tempfile::tempdir().unwrap();
+        let mut n = Notice::default();
+        assert!(n.due(DAY));
+        n.checked = 5;
+        n.found("v2.1", DAY);
+        n.seen = "v2.0".into();
+        n.write(d.path());
+        assert_eq!(Notice::read(d.path()), n);
+        assert!(!n.due(5 + DAY - 1));
+        assert!(n.due(5 + DAY));
     }
 }

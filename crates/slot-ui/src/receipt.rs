@@ -2,54 +2,20 @@ use crate::plate::UndoFace;
 use crate::quick_menu::print_stop_legend;
 use crate::text;
 
-const PW: usize = 226;
-const PH: usize = 425;
-const CUT: usize = 407;
+pub(crate) const PW: usize = 226;
+pub(crate) const PH: usize = 425;
+pub(crate) const CUT: usize = 407;
 const TOP_PAD: usize = 40;
 const MODULE: usize = 7;
 const FIT_W: f32 = 204.0;
 const MIN_PX: f32 = 8.0;
-const STOP_Y: usize = 368;
-const STOP_LIGHT: f32 = 0.62;
-const STOP_DARK: f32 = 0.5;
+pub(crate) const STOP_Y: usize = 368;
+pub(crate) const STOP_LIGHT: f32 = 0.62;
+pub(crate) const STOP_DARK: f32 = 0.5;
 const TOOTH_W: usize = 6;
 const TOOTH_H: f32 = 5.0;
-const PAPER: [f32; 3] = [0.945, 0.955, 0.945];
-const INK: [f32; 3] = [0.10, 0.145, 0.125];
-
-struct Geo {
-    s: f32,
-    pw: usize,
-    ph: usize,
-    cut: usize,
-    top_pad: usize,
-    module: usize,
-    fit_w: f32,
-    min_px: f32,
-    stop_y: usize,
-    tooth_w: usize,
-    tooth_h: f32,
-    cell: usize,
-}
-
-fn geo(s: f32) -> Geo {
-    let at = |v: usize| (v as f32 * s).round() as usize;
-    let even = |v: usize| ((v as f32 * s / 2.0).round() as usize) * 2;
-    Geo {
-        s,
-        pw: even(PW),
-        ph: at(PH),
-        cut: at(CUT),
-        top_pad: at(TOP_PAD),
-        module: at(MODULE),
-        fit_w: FIT_W * s,
-        min_px: MIN_PX * s,
-        stop_y: at(STOP_Y),
-        tooth_w: at(TOOTH_W),
-        tooth_h: TOOTH_H * s,
-        cell: 2,
-    }
-}
+pub(crate) const PAPER: [f32; 3] = [0.945, 0.955, 0.945];
+pub(crate) const INK: [f32; 3] = [0.10, 0.145, 0.125];
 
 pub struct ReceiptText {
     pub host: Option<String>,
@@ -57,10 +23,10 @@ pub struct ReceiptText {
     pub pin: String,
 }
 
-struct Rng(u64);
+pub(crate) struct Rng(pub(crate) u64);
 
 impl Rng {
-    fn next(&mut self) -> f32 {
+    pub(crate) fn next(&mut self) -> f32 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
@@ -73,12 +39,12 @@ impl Rng {
         (-2.0 * a.ln()).sqrt() * (std::f32::consts::TAU * b).cos()
     }
 
-    fn field(&mut self, n: usize) -> Vec<f32> {
+    pub(crate) fn field(&mut self, n: usize) -> Vec<f32> {
         (0..n).map(|_| self.gauss()).collect()
     }
 }
 
-fn kernel(sigma: f32) -> Vec<f32> {
+pub(crate) fn kernel(sigma: f32) -> Vec<f32> {
     let r = (sigma * 3.0).ceil() as i32;
     let mut k: Vec<f32> = (-r..=r)
         .map(|i| (-(i * i) as f32 / (2.0 * sigma * sigma)).exp())
@@ -88,7 +54,7 @@ fn kernel(sigma: f32) -> Vec<f32> {
     k
 }
 
-fn blur_line(src: &[f32], dst: &mut [f32], stride: usize, n: usize, k: &[f32]) {
+pub(crate) fn blur_line(src: &[f32], dst: &mut [f32], stride: usize, n: usize, k: &[f32]) {
     let r = (k.len() / 2) as i32;
     for i in 0..n as i32 {
         let mut acc = 0.0;
@@ -100,7 +66,7 @@ fn blur_line(src: &[f32], dst: &mut [f32], stride: usize, n: usize, k: &[f32]) {
     }
 }
 
-fn blur(buf: &[f32], w: usize, h: usize, sigma: f32) -> Vec<f32> {
+pub(crate) fn blur(buf: &[f32], w: usize, h: usize, sigma: f32) -> Vec<f32> {
     let k = kernel(sigma);
     let mut mid = vec![0.0; w * h];
     for y in 0..h {
@@ -146,7 +112,7 @@ fn raster(lines: &[Line], top: usize, w: usize, h: usize, fit_w: f32, min_px: f3
         let base = y + vm.ascent;
         let mut pen = (w as f32 - text::line_width(font, &line.text, px, 0.0)) / 2.0;
         for ch in line.text.chars() {
-            let (m, cov) = text::glyph_font(font, ch).rasterize(ch, px);
+            let (m, cov) = crate::text::glyph_font(font, ch).rasterize(ch, px);
             let gx = (pen + m.xmin as f32).round() as i32;
             let gy = (base - (m.height as f32 + m.ymin as f32)).round() as i32;
             for r in 0..m.height {
@@ -166,39 +132,36 @@ fn raster(lines: &[Line], top: usize, w: usize, h: usize, fit_w: f32, min_px: f3
     out
 }
 
-fn type_ink(lines: &[Line], top: usize, g: &Geo) -> Vec<f32> {
-    let smooth = raster(lines, top, g.pw, g.cut, g.fit_w, g.min_px);
-    let cell = g.cell;
-    let coarse: Vec<Line> = lines
+fn type_ink(lines: &[Line], top: usize) -> Vec<f32> {
+    let smooth = raster(lines, top, PW, CUT, FIT_W, MIN_PX);
+    let half: Vec<Line> = lines
         .iter()
         .map(|l| Line {
             text: l.text.clone(),
-            px: l.px / cell as f32,
-            gap: l.gap / cell,
+            px: l.px / 2.0,
+            gap: l.gap / 2,
         })
         .collect();
     let low = raster(
-        &coarse,
-        top / cell,
-        g.pw / cell,
-        g.cut / cell + 1,
-        g.fit_w / cell as f32,
-        g.min_px / cell as f32,
+        &half,
+        top / 2,
+        PW / 2,
+        CUT / 2 + 1,
+        FIT_W / 2.0,
+        MIN_PX / 2.0,
     );
-    let lw = g.pw / cell;
-    let mut out = vec![0.0f32; g.pw * g.ph];
+    let lw = PW / 2;
+    let mut out = vec![0.0f32; PW * PH];
     for (i, v) in smooth.iter().enumerate() {
         out[i] = *v * 0.5;
     }
     for (i, v) in low.iter().enumerate() {
         if *v > 90.0 / 255.0 {
             let (lx, ly) = (i % lw, i / lw);
-            for oy in 0..cell {
-                for ox in 0..cell {
-                    let at = (ly * cell + oy) * g.pw + lx * cell + ox;
-                    if at < g.pw * g.cut {
-                        out[at] += 0.5;
-                    }
+            for (oy, ox) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+                let at = (ly * 2 + oy) * PW + lx * 2 + ox;
+                if at < PW * CUT {
+                    out[at] += 0.5;
                 }
             }
         }
@@ -206,89 +169,61 @@ fn type_ink(lines: &[Line], top: usize, g: &Geo) -> Vec<f32> {
     out
 }
 
-fn legend_at(legend: &UndoFace, fx: f32, fy: f32) -> [f32; 4] {
-    let (w, h) = (legend.w as usize, legend.h as usize);
-    let (x0, y0) = (fx.floor().max(0.0), fy.floor().max(0.0));
-    let (tx, ty) = (fx - x0, fy - y0);
-    let (x0, y0) = ((x0 as usize).min(w - 1), (y0 as usize).min(h - 1));
-    let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
-    let px = |x: usize, y: usize, c: usize| legend.rgba[(y * w + x) * 4 + c] as f32;
-    std::array::from_fn(|c| {
-        if tx == 0.0 && ty == 0.0 {
-            return px(x0, y0, c);
-        }
-        let top = px(x0, y0, c) * (1.0 - tx) + px(x1, y0, c) * tx;
-        let bottom = px(x0, y1, c) * (1.0 - tx) + px(x1, y1, c) * tx;
-        top * (1.0 - ty) + bottom * ty
-    })
-}
-
-fn stamp_stop(typed: &mut [f32], g: &Geo) {
+fn stamp_stop(typed: &mut [f32]) {
     let legend = print_stop_legend([0, 0, 0]);
-    if legend.w == 0 || legend.h == 0 {
-        return;
-    }
-    let w = (legend.w as f32 * g.s).round() as usize;
-    let h = (legend.h as f32 * g.s).round() as usize;
-    let ox = g.pw.saturating_sub(w) / 2;
+    let (w, h) = (legend.w as usize, legend.h as usize);
+    let ox = PW.saturating_sub(w) / 2;
     for y in 0..h {
-        for x in 0..w.min(g.pw) {
-            let fx = (x as f32 + 0.5) / g.s - 0.5;
-            let fy = (y as f32 + 0.5) / g.s - 0.5;
-            let px = legend_at(&legend, fx, fy);
-            let lum = (px[0] + px[1] + px[2]) / 765.0;
-            let at = (g.stop_y + y) * g.pw + ox + x;
-            if at >= typed.len() {
-                continue;
-            }
+        for x in 0..w.min(PW) {
+            let px = &legend.rgba[(y * w + x) * 4..][..4];
+            let lum = (px[0] as f32 + px[1] as f32 + px[2] as f32) / 765.0;
+            let at = (STOP_Y + y) * PW + ox + x;
             let dark = ((STOP_LIGHT - lum) / (STOP_LIGHT - STOP_DARK)).clamp(0.0, 1.0);
-            typed[at] = typed[at].max(dark * px[3] / 255.0);
+            typed[at] = typed[at].max(dark * px[3] as f32 / 255.0);
         }
     }
 }
 
-fn tooth_cut(x: usize, y: usize, g: &Geo) -> bool {
-    let half = g.tooth_w as f32 / 2.0;
-    let t = (x % g.tooth_w) as f32 + 0.5;
-    let depth = g.tooth_h * (1.0 - (t - half).abs() / half);
+pub(crate) fn tooth_cut(x: usize, y: usize) -> bool {
+    tooth_cut_in(x, y, PH)
+}
+
+/// The same teeth, at both ends of a strip `h` tall.
+pub(crate) fn tooth_cut_in(x: usize, y: usize, h: usize) -> bool {
+    let t = (x % TOOTH_W) as f32 + 0.5;
+    let depth = TOOTH_H * (1.0 - (t - 3.0).abs() / 3.0);
     let from_top = y as f32 + 0.5;
-    let from_bottom = g.ph as f32 - from_top;
+    let from_bottom = h as f32 - from_top;
     from_top < depth || from_bottom < depth
 }
 
-fn print(ink: &[f32], type_ink: &[f32], g: &Geo) -> UndoFace {
-    let (pw, ph, s) = (g.pw, g.ph, g.s);
+fn print(ink: &[f32], type_ink: &[f32]) -> UndoFace {
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15 ^ 3);
     let head_noise = {
-        let row = rng.field(pw);
-        let mut out = vec![0.0; pw];
-        blur_line(&row, &mut out, 1, pw, &kernel(1.2 * s));
+        let row = rng.field(PW);
+        let mut out = vec![0.0; PW];
+        blur_line(&row, &mut out, 1, PW, &kernel(1.2));
         out
     };
     let phase = rng.next() * 3.0;
-    let mottle = blur(&rng.field(pw * ph), pw, ph, 0.8 * s);
-    let grain = blur(&rng.field(pw * ph), pw, ph, 1.1 * s);
-    let mut rgba = vec![0u8; pw * ph * 4];
-    for y in 0..ph {
-        let v = y as f32 / (ph - 1) as f32;
+    let mottle = blur(&rng.field(PW * PH), PW, PH, 0.8);
+    let grain = blur(&rng.field(PW * PH), PW, PH, 1.1);
+    let mut rgba = vec![0u8; PW * PH * 4];
+    for y in 0..PH {
+        let v = y as f32 / (PH - 1) as f32;
         let curl =
             1.0 - 0.09 * (-(v / 0.055).powi(2)).exp() - 0.05 * (-((1.0 - v) / 0.045).powi(2)).exp();
-        let band = 0.97 + 0.03 * (y as f32 / (3.7 * s) + phase).sin().signum();
+        let band = 0.97 + 0.03 * (y as f32 / 3.7 + phase).sin().signum();
         for (x, head_n) in head_noise.iter().enumerate() {
-            let at = y * pw + x;
-            if tooth_cut(x, y, g) {
+            let at = y * PW + x;
+            if tooth_cut(x, y) {
                 continue;
             }
             let head = 0.95 + 0.05 * head_n * 2.2;
-            let last = g.cell - 1;
-            let grid = if y % g.cell != last || x % g.cell != last {
-                1.0
-            } else {
-                0.0
-            };
+            let grid = if y % 2 == 0 || x % 2 == 0 { 1.0 } else { 0.0 };
             let mot = 1.0 + mottle[at] * 0.16;
             let press = (head * band * mot * (0.90 + 0.10 * grid)).clamp(0.0, 1.0);
-            let u = (x as f32 / (pw - 1) as f32 - 0.5) * 2.0;
+            let u = (x as f32 / (PW - 1) as f32 - 0.5) * 2.0;
             let roll = 0.90 + 0.10 * (u * 1.35).cos();
             let sheen = 0.075 * (-((u + 0.34) / 0.20).powi(2)).exp();
             let press_t = 1.0 - (1.0 - press) * 2.0 / 3.0;
@@ -304,73 +239,72 @@ fn print(ink: &[f32], type_ink: &[f32], g: &Geo) -> UndoFace {
     }
     UndoFace {
         rgba,
-        w: pw as u32,
-        h: ph as u32,
+        w: PW as u32,
+        h: PH as u32,
     }
 }
 
-fn stamp_code(ink: &mut [f32], modules: &[Vec<bool>], g: &Geo) -> usize {
+fn stamp_code(ink: &mut [f32], modules: &[Vec<bool>]) -> usize {
     let n = modules.len();
-    let ox = g.pw.saturating_sub(n * g.module) / 2;
+    let ox = PW.saturating_sub(n * MODULE) / 2;
     for (r, row) in modules.iter().enumerate() {
         for (c, on) in row.iter().enumerate() {
             if !*on {
                 continue;
             }
-            for dy in 0..g.module {
-                for dx in 0..g.module {
-                    let (x, y) = (ox + c * g.module + dx, g.top_pad + r * g.module + dy);
-                    if x < g.pw && y < g.cut {
-                        ink[y * g.pw + x] = 1.0;
+            for dy in 0..MODULE {
+                for dx in 0..MODULE {
+                    let (x, y) = (ox + c * MODULE + dx, TOP_PAD + r * MODULE + dy);
+                    if x < PW && y < CUT {
+                        ink[y * PW + x] = 1.0;
                     }
                 }
             }
         }
     }
-    n * g.module
-}
-
-fn line(text: String, px: f32, gap: usize, s: f32) -> Line {
-    Line {
-        text,
-        px: px * s,
-        gap: ((gap as f32 * s / 2.0).round() as usize) * 2,
-    }
+    n * MODULE
 }
 
 pub fn receipt_face(modules: &[Vec<bool>], text: &ReceiptText) -> UndoFace {
-    receipt_face_at(modules, text, 1.0)
-}
-
-pub fn receipt_face_at(modules: &[Vec<bool>], text: &ReceiptText, scale: f32) -> UndoFace {
-    let g = geo(scale);
-    let s = g.s;
-    let mut ink = vec![0.0; g.pw * g.ph];
-    let side = stamp_code(&mut ink, modules, &g);
-    let mut lines = vec![line(crate::i18n::tr("SCAN OR GO TO").into(), 18.0, 24, s)];
+    let mut ink = vec![0.0; PW * PH];
+    let side = stamp_code(&mut ink, modules);
+    let mut lines = vec![Line {
+        text: crate::lang::t("SCAN OR GO TO").into(),
+        px: 18.0,
+        gap: 24,
+    }];
     if let Some(host) = text.host.as_ref().filter(|h| fits(h)) {
-        lines.push(line(host.to_uppercase(), 26.0, 28, s));
+        lines.push(Line {
+            text: host.to_uppercase(),
+            px: 26.0,
+            gap: 28,
+        });
     }
-    lines.push(line(text.ip.to_uppercase(), 22.0, 28, s));
-    lines.push(line(format!("PIN  {}", text.pin), 24.0, 0, s));
-    let gap = (12.0 * s).round() as usize;
-    let top = (g.top_pad + side + gap) / g.cell * g.cell;
-    let mut typed = type_ink(&lines, top, &g);
-    stamp_stop(&mut typed, &g);
-    print(&ink, &typed, &g)
+    lines.push(Line {
+        text: text.ip.to_uppercase(),
+        px: 22.0,
+        gap: 28,
+    });
+    lines.push(Line {
+        text: crate::lang::tf("PIN  {pin}", &[("pin", &text.pin)]),
+        px: 24.0,
+        gap: 0,
+    });
+    let mut typed = type_ink(&lines, (TOP_PAD + side + 12) / 2 * 2);
+    stamp_stop(&mut typed);
+    print(&ink, &typed)
 }
 
 pub fn receipt_blank(lines: &[&str]) -> UndoFace {
-    receipt_blank_at(lines, 1.0)
-}
-
-pub fn receipt_blank_at(lines: &[&str], scale: f32) -> UndoFace {
-    let g = geo(scale);
     let rows: Vec<Line> = lines
         .iter()
-        .map(|l| line(l.to_uppercase(), 24.0, 32, g.s))
+        .map(|l| Line {
+            text: l.to_uppercase(),
+            px: 24.0,
+            gap: 32,
+        })
         .collect();
-    let mut typed = type_ink(&rows, g.top_pad, &g);
-    stamp_stop(&mut typed, &g);
-    print(&vec![0.0; g.pw * g.ph], &typed, &g)
+    let mut typed = type_ink(&rows, TOP_PAD);
+    stamp_stop(&mut typed);
+    print(&vec![0.0; PW * PH], &typed)
 }

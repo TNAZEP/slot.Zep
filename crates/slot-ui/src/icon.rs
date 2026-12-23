@@ -27,10 +27,11 @@ pub enum Icon {
     Return,
     Shift,
     Space,
+    Kid,
 }
 
 impl Icon {
-    pub const ALL: [Icon; 18] = [
+    pub const ALL: [Icon; 19] = [
         Icon::Volume,
         Icon::VolumeZero,
         Icon::VolumeMuted,
@@ -49,6 +50,7 @@ impl Icon {
         Icon::Return,
         Icon::Shift,
         Icon::Space,
+        Icon::Kid,
     ];
 
     pub fn index(self) -> usize {
@@ -75,6 +77,7 @@ impl Icon {
             Icon::Return => '\u{f0311}',
             Icon::Shift => '\u{f0636}',
             Icon::Space => '\u{f1050}',
+            Icon::Kid => '\u{f18fb}',
         }
     }
 }
@@ -182,6 +185,16 @@ const HEART: [&str; 8] = [
     "...###...",
     "....#....",
 ];
+
+/// slotPlus: PokeDaisy's app icon as a small sticker (used with Lidor Itzhari's permission),
+/// on a cart that came from the PokeDaisy shelf when it sits on Recents, Favorites, a
+/// collection or All Games, where it would otherwise look like the same game from its own
+/// system's shelf.
+pub fn pokedaisy_sticker_face() -> CartFace {
+    const PNG: &[u8] = include_bytes!("../../../assets/pokedaisy_sticker.png");
+    let (rgba, w, h) = crate::art::decode_png_bytes(PNG).expect("the PokeDaisy sticker decodes");
+    CartFace { rgba, w, h }
+}
 
 pub fn heart_face(scale: u32, colour: [u8; 3]) -> CartFace {
     let (gw, gh) = (HEART[0].len() as i32, HEART.len() as i32);
@@ -314,4 +327,51 @@ pub(crate) fn symbols_font() -> Option<&'static Font> {
     static FONT: OnceLock<Option<Font>> = OnceLock::new();
     FONT.get_or_init(|| Font::from_bytes(SYMBOLS_TTF, FontSettings::default()).ok())
         .as_ref()
+}
+
+/// A small trophy for earned achievements, independent of the HUD glyph frame.
+pub fn achievement_icon_face(px: u32) -> CartFace {
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+      <g fill="none" stroke="#d6be7a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H4v3a4 4 0 0 0 4 4m9-7h3v3a4 4 0 0 1-4 4M12 15v5m-4 0h8"/>
+      </g>
+    </svg>"##;
+    CartFace {
+        rgba: crate::art::render_svg(svg, px, px)
+            .unwrap_or_else(|| vec![0; (px * px * 4) as usize]),
+        w: px,
+        h: px,
+    }
+}
+
+/// slotPlus: a solid gold trophy: on the shelf over a game with a downloaded
+/// RetroAchievements set, and in a game as its set comes ready. A dark rim keeps it clear on
+/// pale wallpaper and on bright game screens alike.
+pub fn ra_trophy_face(px: u32) -> CartFace {
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="1.5 1.5 21 21">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#fff0a8"/>
+          <stop offset="0.45" stop-color="#f2c230"/>
+          <stop offset="1" stop-color="#b8820e"/>
+        </linearGradient>
+      </defs>
+      <g stroke="#4a3306" stroke-width="1.1" stroke-linejoin="round">
+        <path d="M6.6 5.6H3.4v1.6a4.4 4.4 0 0 0 4.2 4.4M17.4 5.6h3.2v1.6a4.4 4.4 0 0 1-4.2 4.4"
+              fill="none" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M6.6 5.6H3.4v1.6a4.4 4.4 0 0 0 4.2 4.4M17.4 5.6h3.2v1.6a4.4 4.4 0 0 1-4.2 4.4"
+              fill="none" stroke="#e0aa1c" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M6.2 2.8h11.6v5.4a5.8 5.8 0 0 1-11.6 0z" fill="url(#g)"/>
+        <path d="M10.8 13.6h2.4v3.6h-2.4z" fill="#d79f18"/>
+        <rect x="6.8" y="17.2" width="10.4" height="3.6" rx="1" fill="url(#g)"/>
+      </g>
+      <path d="M8.4 4.4v3.6a3.6 3.6 0 0 0 1.4 2.9" fill="none" stroke="#fffbe0"
+            stroke-width="1" stroke-linecap="round" opacity="0.8"/>
+    </svg>"##;
+    CartFace {
+        rgba: crate::art::render_svg(svg, px, px)
+            .unwrap_or_else(|| vec![0; (px * px * 4) as usize]),
+        w: px,
+        h: px,
+    }
 }

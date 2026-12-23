@@ -82,10 +82,9 @@ fn a_top_only_ds_set_keeps_its_top_part() {
 }
 
 #[test]
-fn the_card_gets_one_flat_overlays_folder() {
-    assert!(slot::root::DIRS.contains(&"Overlays"));
-    for dir in ["Overlays/GBA", "Overlays/GB", "Overlays/GBC"] {
-        assert!(!slot::root::DIRS.contains(&dir), "{dir} is still made");
+fn the_card_gets_an_overlays_folder_per_system() {
+    for dir in ["Overlays", "Overlays/GBA", "Overlays/GB", "Overlays/GBC"] {
+        assert!(slot::root::DIRS.contains(&dir), "{dir} missing");
     }
 }
 

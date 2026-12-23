@@ -5,6 +5,8 @@ use slot::app::BottomSource;
 use slot::frontend::Frontend;
 use slot::input::DeviceInput;
 use slot::pacer::Pacer;
+use slot::panel_turn::{panel_turn, PanelTurn};
+use slot_gfx::hdmi::{self, CableWatch};
 use slot::screen::Screen;
 use slot_gfx::{Compositor, DsPass, DsScreen, FbdevSurface, KmsSurface, Surface};
 use slot_power::{trace_first_frame, DevicePlatform};
@@ -16,9 +18,23 @@ const MIN_FRAME: Duration = Duration::from_millis(12);
 const STEP_TIMEOUT: Duration = Duration::from_millis(12);
 
 const LOG_SYNC: Duration = Duration::from_secs(1);
+/// slotPlus 3.3: frames presented with the loading box before slot steps aside for PICO-8, so
+/// it is the picture left on screen whichever buffer the panel shows.
+const LOADING_FRAMES: u8 = 2;
 
 pub fn run() {
     slot::boot_time::mark("start");
+    // Put the picture on a TV if an HDMI cable is in, or back on the panel if
+    // it was on one and the cable is out. This has to happen before graphics
+    // start, and before any other thread, so sound can be told where to go.
+    let hdmi_paths = hdmi::Paths::default();
+    let target = std::env::var("BASEOS_TARGET").ok();
+    let synced = hdmi::sync(&hdmi_paths, hdmi::panel_for(target.as_deref()));
+    let on_tv = synced.on_tv;
+    if on_tv {
+        std::env::set_var("SLOT_AUDIO_HDMI", "1");
+    }
+    slot::boot_time::mark("hdmi");
     let _ = std::thread::Builder::new()
         .name("slot-fonts".into())
         .spawn(slot_ui::warm_fonts);
@@ -28,10 +44,16 @@ pub fn run() {
     let root = std::env::var_os("SLOT_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(CARD));
+    // At the size Slot just set, if it set one: after a switch the
+    // framebuffer's mode file can still name the size it had before.
     let opened: Result<Box<dyn Surface>, _> = match slot::baseos::var("BASEOS_PLATFORM").as_deref()
     {
         Some("rk3568") => KmsSurface::new().map(|s| Box::new(s) as Box<dyn Surface>),
-        _ => FbdevSurface::new().map(|s| Box::new(s) as Box<dyn Surface>),
+        _ => match synced.fb {
+            Some(size) => FbdevSurface::sized(size),
+            None => FbdevSurface::new(),
+        }
+        .map(|s| Box::new(s) as Box<dyn Surface>),
     };
     let mut surface = match opened {
         Ok(s) => s,
@@ -50,17 +72,36 @@ pub fn run() {
     };
     slot::boot_time::mark("compositor");
     let panel = surface.window_size();
-    if !slot::unsupported::supported_panel(panel) {
-        slot::unsupported::run_unsupported(&mut *surface, &mut compositor);
-        return;
-    }
-    let window = panel;
+    let env = |key| std::env::var(key).ok();
+    // A TV is never turned, whatever the panel needs.
+    let turn = match on_tv {
+        true => PanelTurn::None,
+        false => panel_turn(
+            panel,
+            slot::baseos::var("BASEOS_PANEL_ROTATION_CCW").as_deref(),
+            env("SLOT_ROTATE").as_deref(),
+        ),
+    };
+    let turned = turn != PanelTurn::None;
+    let window = if turned { (panel.1, panel.0) } else { panel };
     eprintln!(
-        "slot: baseos target {}, model {}",
+        "slot: baseos target {}, model {}, rotation ccw {}",
         slot::baseos::var("BASEOS_TARGET").unwrap_or_default(),
-        slot::baseos::var("BASEOS_MODEL").unwrap_or_default()
+        slot::baseos::var("BASEOS_MODEL").unwrap_or_default(),
+        slot::baseos::var("BASEOS_PANEL_ROTATION_CCW").unwrap_or_default()
     );
-    eprintln!("slot: panel {}x{}", panel.0, panel.1);
+    eprintln!(
+        "slot: panel {}x{}, canvas {}x{}, turn {turn:?}",
+        panel.0, panel.1, window.0, window.1
+    );
+    if turned {
+        if let Err(e) = compositor.set_panel_turn(panel, turn == PanelTurn::Ccw) {
+            eprintln!("slot: {e}");
+            return;
+        }
+    }
+    // slotPlus 3.3: back from the player's own PICO-8, with Splore's carts to bring in.
+    let then_off = slot::pico8_native::came_back(&root);
     let platform = DevicePlatform::new(root.clone());
     eprintln!("slot: {}", platform.report());
     platform.trace_boot();
@@ -71,16 +112,34 @@ pub fn run() {
     };
     slot::boot_time::mark("audio");
     let mut frontend = Frontend::boot_with(Box::new(platform), sink);
+    frontend.set_external_display(on_tv);
+    // slotPlus 3.3: Power was held while PICO-8 ran, or it slept too long.
+    if then_off {
+        frontend.app_mut().power_off_now();
+    }
     slot::boot_time::mark("frontend");
     let target = slot::baseos::var("BASEOS_TARGET").unwrap_or_default();
     let keymap = slot::input::evdev::Keymap::of_system();
     frontend.set_left_stick(keymap.has_stick(&target));
+    // slotPlus 3.4: BaseOS 1.6 sets the panel's refresh rate; a TV keeps its own. BaseOS loads
+    // the driver beside slot's start, so it may not be there yet: looked for again every two
+    // seconds for the first minute.
+    let mut panel_rate = match on_tv {
+        true => None,
+        false => slot_power::PanelRate::open(),
+    };
+    let mut panel_rate_looked = Instant::now();
+    let mut panel_rate_looks = 0;
+    frontend.set_panel_rate(panel_rate.is_some());
     frontend.upload_boot_faces(&mut compositor);
     slot::boot_time::mark("faces");
     frontend.upload_bezel(&mut compositor, window);
     slot::boot_time::mark("bezel");
     let mut input = DeviceInput::open(keymap, &root);
     slot::boot_time::mark("input");
+    if slot::kid::unlock_chord(input.held_at_open()) {
+        frontend.app_mut().unlock_kid_mode();
+    }
     let card = root.clone();
     let _ = std::thread::Builder::new()
         .name("slot-bootlogo".into())
@@ -115,20 +174,68 @@ pub fn run() {
         None => Pacer::new(),
     };
     let (mut frames, mut missed, mut early, mut stale) = (0u32, 0u32, 0u32, 0u32);
+    let mut cable = CableWatch::new(hdmi_paths, on_tv);
     let (mut repeats, mut shown_at) = (0u32, None::<Instant>);
     let mut stages = Stages::default();
     let mut bottom_blank = false;
+    let mut loading_shown = 0;
     loop {
         pacer.wait();
         let began = Instant::now();
+        // The EGL driver cannot change size once started, so a cable plugged
+        // in or pulled out means saving, exiting, and being started again by
+        // BaseOS, which then puts the picture where the cable says.
+        if cable.changed(began) {
+            eprintln!("slot: hdmi: the cable changed, saving and starting again");
+            frontend.relaunch();
+            return;
+        }
+        if panel_rate.is_none()
+            && !on_tv
+            && panel_rate_looks < 30
+            && began.duration_since(panel_rate_looked) >= Duration::from_secs(2)
+        {
+            panel_rate_looked = began;
+            panel_rate_looks += 1;
+            panel_rate = slot_power::PanelRate::open();
+            if panel_rate.is_some() {
+                eprintln!("slot: panel rate: BaseOS's driver is there");
+                frontend.set_panel_rate(true);
+            }
+        }
+        if let Some(rate) = panel_rate.as_mut() {
+            rate.follow(frontend.matched_fps(), began);
+        }
         input.steer_with_stick(frontend.app().left_stick_dpad());
+        input.set_pad_swap(frontend.app().pad_swap());
         frontend.advance(&mut input);
+        for notice in input.take_pad_notices() {
+            let connected = matches!(notice, slot::input::PadNotice::Connected(_));
+            frontend.app_mut().controller_plugged(connected);
+        }
         frontend.set_ds_touch(input.touch());
         if frontend.restarting() {
             frontend.restart();
         }
         if frontend.relaunching() {
             frontend.relaunch();
+            return;
+        }
+        // slotPlus 3.3: Splore: save as for a relaunch, then become PICO-8's run script. First
+        // the box saying it's loading goes on screen: it stays there while PICO-8 starts.
+        if !frontend.app().hand_off_pending() {
+            loading_shown = 0;
+        } else if loading_shown < LOADING_FRAMES {
+            loading_shown += 1;
+        } else if let Some(to) = frontend.take_hand_off() {
+            frontend.relaunch();
+            // slot becomes PICO-8's script, so BaseOS doesn't see it exit: the panel's own
+            // rate back first.
+            if let Some(rate) = panel_rate.as_mut() {
+                rate.follow(None, Instant::now());
+            }
+            let e = slot::pico8_native::hand_off(&root, to.clone());
+            eprintln!("slot: could not hand off to {to:?}: {e}");
             return;
         }
         if frontend.repairing() {
@@ -225,6 +332,8 @@ pub fn run() {
             drawn = true;
             slot::boot_time::mark("first frame");
             trace_first_frame();
+            // slotPlus 3.4: so the launcher keeps an update that got this far.
+            slot::update::proven(&root);
         }
         if let Some(left) = MIN_FRAME.checked_sub(began.elapsed()) {
             std::thread::sleep(left);

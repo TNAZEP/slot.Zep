@@ -264,6 +264,7 @@ fn auto_clears_the_shell() {
                 outline: Outline::Auto,
                 colour: [1, 2, 3],
                 finish: ShellFinish::Solid,
+                back: None,
             }),
             ..cart(Platform::Gba, true)
         },
@@ -633,6 +634,7 @@ fn browsing_past_auto_keeps_the_shape() {
         outline: Outline::Rounded,
         colour: [0xec, 0x94, 0xb4],
         finish: ShellFinish::Glitter,
+        back: None,
     });
     let mut s = Studio::new(c, true);
     s.screen = Screen::Chips {
@@ -722,6 +724,7 @@ fn worn(index: usize) -> Studio {
         outline: Outline::Auto,
         colour: preset.colour,
         finish: ShellFinish::Solid,
+        back: None,
     });
     Studio::new(c, true)
 }
@@ -761,6 +764,7 @@ fn the_shell_picker_starts_on_current_for_a_cart_on_auto_or_a_custom_color() {
         outline: Outline::Auto,
         colour: [1, 2, 3],
         finish: ShellFinish::Solid,
+        back: None,
     });
     let mut s = Studio::new(c, true);
     to_row(&mut s, Row::Color);

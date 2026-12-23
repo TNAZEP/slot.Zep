@@ -50,6 +50,8 @@ pub enum Action {
     ColourCorrectionToggle,
     PaletteNext,
     PalettePrev,
+    ShaderNext,
+    ShaderPrev,
     PowerPress,
     PowerTap,
     PowerHold,
@@ -69,6 +71,13 @@ pub enum Action {
     ForgetRecentHold,
     PreviousCollection,
     NextCollection,
+    /// slotPlus 3.3: SELECT + L1 or R1 on the shelf: every shelf with games, to jump to one.
+    ShelfPicker,
+    /// slotPlus 3.4: SELECT + Y on the shelf: spin to a cart picked at random.
+    PickForMe,
+    /// slotPlus 3.4: MENU + R2 anywhere: a picture of the whole screen as drawn, menus
+    /// included, into `Screenshots/Slot/` (for the release pictures).
+    WholeScreenShot,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
@@ -554,6 +563,16 @@ impl Gestures {
             }
             _ => false,
         }
+    }
+
+    /// Whether SELECT is held as a modifier, for a chord a caller takes
+    /// itself. Taking it keeps SELECT from reaching the game.
+    pub fn take_select_chord(&mut self, now: Millis) -> bool {
+        let chording = self.chording(now);
+        if chording {
+            self.mark_chorded();
+        }
+        chording
     }
 
     fn mark_chorded(&mut self) {

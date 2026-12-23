@@ -1,0 +1,775 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>slot+</title>
+<meta name="description" content="slotPlus: Slot's bespoke, Game Boy-centric frontend for the Anbernic RG SP, plus WonderSwan, Atari Lynx, Pokémon mini, Game Gear, NeoGeo Pocket, TurboGrafx-16, Nintendo DS, HDMI out and RetroAchievements.">
+<meta property="og:title" content="slot+">
+<meta property="og:description" content="Slot's bespoke, Game Boy-centric frontend for the Anbernic RG SP, plus more handhelds and HDMI out.">
+<meta property="og:type" content="website">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&family=Nunito:wght@800;900&family=Orbitron:wght@800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="mast">
+  <a class="mast-mark" href="./">slot<span class="dot">.</span><span class="plus" aria-hidden="true">+</span><span class="sr-only">Plus</span></a>
+
+  <button class="menu-btn" type="button" id="menu-btn" aria-expanded="false"
+          aria-controls="section-tabs" aria-label="Sections">
+    <span class="menu-bars" aria-hidden="true"></span>
+  </button>
+  <nav class="tabs" id="section-tabs" role="tablist" aria-label="Sections">
+    <button class="tab" role="tab" id="t-new" aria-controls="new" aria-selected="false" tabindex="-1">New in 3.3</button>
+    <button class="tab" role="tab" id="t-install" aria-controls="install" aria-selected="false" tabindex="-1">Installing</button>
+    <button class="tab" role="tab" id="t-features" aria-controls="features" aria-selected="false" tabindex="-1"><span class="tab-plus">+</span>Features</button>
+    <button class="tab" role="tab" id="t-systems" aria-controls="systems" aria-selected="false" tabindex="-1">Systems</button>
+    <button class="tab" role="tab" id="t-about" aria-controls="about" aria-selected="false" tabindex="-1">About</button>
+    <button class="tab" role="tab" id="t-studio" aria-controls="studio" aria-selected="false" tabindex="-1">Studio<span class="tab-plus after">+</span></button>
+  </nav>
+<a class="mast-gh" href="https://github.com/nelynes/slotPlus" aria-label="slotPlus on GitHub">
+    <svg viewBox="0 0 16 16" width="28" height="28" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+  </a>
+</header>
+
+<main>
+
+<section class="panel hero" id="hero" aria-label="slot+">
+  <div class="hero-copy">
+    <div class="wordmark-row">
+      <h1 class="wordmark">slot.<span class="plus" aria-hidden="true">+</span><span class="sr-only">Plus</span></h1>
+    </div>
+    <p class="tagline">Slot's bespoke, Game Boy-centric frontend for the Anbernic RG SP, with more handhelds on the shelf and a TV on the end of a cable.</p>
+    <div class="actions">
+      <a class="btn" href="https://github.com/nelynes/slotPlus/releases/latest/download/slot-core.zip">Download Core</a>
+      <a class="btn ultra" href="https://github.com/nelynes/slotPlus/releases/latest/download/slot-plusultra.zip">Download Ultra</a>
+    </div>
+    <ul class="editions" aria-label="The two editions">
+      <li class="edition core-ed"><span class="ed-name">Core</span><span class="ed-sys">Set up for you. Put games on the card and play.</span></li>
+      <li class="edition ultra-ed"><span class="ed-name">Ultra</span><span class="ed-sys">Every option, RetroAchievements, RomM and more, for tinkerers.</span></li>
+    </ul>
+    <p class="sub news-link"><span class="new-dot" aria-hidden="true"></span>slotPlus 3.3 is out. <a href="#new">See what's new</a></p>
+    <p class="sub">Both play WonderSwan, Atari Lynx, Pokémon mini, Game Gear, NeoGeo Pocket, TurboGrafx-16, Nintendo DS, PICO-8 and Pokémon games on PokeDaisy, beside everything Slot does for Game Boy, Game Boy Color and Game Boy Advance. <a href="https://github.com/nelynes/slotPlus/releases/latest">All releases</a></p>
+  </div>
+
+  <div class="hero-device">
+    <div class="device pose-hero">
+      <div class="dv-lid">
+        <div class="dv-front">
+          <svg viewBox="0 0 820 725" role="img" aria-label="An Anbernic RG SP running slot.">
+            <use href="#lidArt"/>
+          </svg>
+          <video class="screen-box hero-screen" width="720" height="480" muted playsinline loop
+                 preload="metadata" poster="media/main.webp"></video>
+        </div>
+        <div class="dv-back" aria-hidden="true">
+          <svg viewBox="0 0 820 725" preserveAspectRatio="none"><use href="#lidBackArt"/></svg>
+        </div>
+        <span class="dv-edge" aria-hidden="true"></span>
+        <span class="f3d side-l" aria-hidden="true"></span>
+        <span class="f3d side-r" aria-hidden="true"></span>
+      </div>
+      <div class="dv-deck">
+        <svg viewBox="0 725 820 830" aria-hidden="true" focusable="false">
+          <use href="#deckArt"/>
+        </svg>
+        <span class="f3d side-l deck-l" aria-hidden="true"></span>
+        <span class="f3d side-r deck-r" aria-hidden="true"></span>
+        <span class="f3d dv-bottom" aria-hidden="true"></span>
+        <span class="dv-ao" aria-hidden="true"></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="panel reference news" id="new" role="tabpanel" aria-labelledby="t-new" hidden>
+  <div class="wrap">
+    <h2>New in 3.3: More to Play</h2>
+    <p class="lede">New shelves, a new core, new ways to play. Every change is in the <a href="https://github.com/nelynes/slotPlus/releases/tag/v1.16.0-plus3.3">release notes</a>.</p>
+
+    <figure class="news-item" id="new-roadmap">
+      <img src="media/new/roadmap.jpg" width="1600" height="900" loading="lazy" alt="The slotPlus 3 roadmap. Out now: 3.0, The Cart Remembers; 3.1, Play or Tinker; 3.2, Shelf Life, Part Two; 3.3, More to Play. Up next, 3.4: an upgraded shelf picker, swapping carts from a game, delete and rename, a game's own screen settings, Kid Mode limits, DS GBA slot and achievements, DS on the PokeDaisy shelf, audiobooks, Super Game Boy borders on a TV, mono sound and safer updates. Further out, 3.5 and beyond, fades off the edge">
+    </figure>
+
+    <figure class="news-item" id="new-pico8">
+      <img src="media/new/3.3/01-pico8.jpg" width="1600" height="900" loading="lazy" alt="The PICO-8 shelf with Splore in the middle, and a PICO-8 cart opened to its board with fake-08 and PICO-8 sockets">
+      <figcaption>
+        <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+        <h3>A PICO-8 Shelf</h3>
+        <p>Put <code>.p8</code> and <code>.p8.png</code> carts in <code>Games/PICO8/</code> and they play on fake-08, each a fantasy cartridge with its own label, name and author, read from the cart. Own PICO-8? Put <code>pico8_64</code> and <code>pico8.dat</code> from its Raspberry Pi download in <code>Bios/</code>: a Splore cart leads the shelf to browse and play the games on PICO-8's forum, and any cart can play on PICO-8 itself, for the newest games. Hold <kbd>X</kbd> on a cart for three seconds to delete it. <a href="https://github.com/nelynes/slotPlus/blob/main/SYSTEMS.md#pico-8">More</a></p>
+      </figcaption>
+    </figure>
+
+    <figure class="news-item" id="new-armgba">
+      <img src="media/new/3.3/02-armgba.jpg" width="1600" height="900" loading="lazy" alt="A Game Boy Advance board with three sockets in a triangle and a Game Boy board with three side by side, the armGBA chip being soldered in on each">
+      <figcaption>
+        <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+        <h3>armGBA, a Third Core</h3>
+        <p>Game Boy Advance, Game Boy and Game Boy Color carts get a third chip on their board: <a href="https://github.com/MagnominusGit/armGBA">armGBA</a>, about one and a half times as fast as mGBA, with the same saves (not states). <kbd>START</kbd> on a cart opens it; <kbd>A</kbd> solders the chip in, with sparks and a sizzle. On armGBA an original Game Boy game can also play in an original Game Boy's or Pocket's greys and greens.</p>
+      </figcaption>
+    </figure>
+
+    <figure class="news-item" id="new-link">
+      <img src="media/new/3.3/03-pokemon-link.jpg" width="1600" height="900" loading="lazy" alt="Pokémon Red linked to Pokémon Blue, and Pokémon Ruby linked to Pokémon Sapphire">
+      <figcaption>
+        <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+        <h3>Trade Between Versions <span class="badge extras">Experimental</span></h3>
+        <p>Any two Pokémon games of a generation link over Wi-Fi: Red, Blue, Green, Yellow, Gold, Silver and Crystal with each other, and Ruby, Sapphire, FireRed, LeafGreen and Emerald. Each handheld plays its own game and save; the link runs on armGBA and moves back after, so save in the game first. A handheld on 3.2 or older still links only with the same game. <a href="https://github.com/nelynes/slotPlus/blob/main/LINKING.md">How to link</a></p>
+      </figcaption>
+    </figure>
+
+    <figure class="news-item" id="new-get-around">
+      <img src="media/new/3.3/04-get-around.jpg" width="1600" height="900" loading="lazy" alt="The Default Cores page and the shelf picker">
+      <figcaption>
+        <p class="badges"><span class="badge ultra">Ultra</span></p>
+        <h3>Default Cores and the Shelf Picker</h3>
+        <p>Settings → Play → Default Cores sets the core for a whole system: every cart on that shelf, and every one added later. With lots of shelves, hold <kbd>SELECT</kbd> and press <kbd>L1</kbd> or <kbd>R1</kbd> on the shelf for a list of every shelf with games; <kbd>A</kbd> goes straight there.</p>
+      </figcaption>
+    </figure>
+
+    <figure class="news-item" id="new-more">
+      <img src="media/new/3.3/05-and-more.jpg" width="1600" height="900" loading="lazy" alt="The rest of 3.3 in short">
+      <figcaption>
+        <h3>And More</h3>
+        <ul class="news-list">
+          <li><strong>Super Game Boy colours:</strong> pick Super Game Boy in the Game Boy's Palette row, and games made for it play in the colours they chose, on mGBA.</li>
+          <li><strong>The DS at full speed:</strong> DSperate 4.4.2, tuned for the RG SP; games start in about a second.</li>
+          <li><strong>Achievements in a game</strong> (Ultra): the in-game menu shows the game's set as its printout.</li>
+          <li><strong>Sets for games that arrive</strong> (Ultra): new games get their achievement set fetched quietly.</li>
+          <li><strong>PokeDaisy:</strong> colour correction and shaders over the game, the companion left sharp.</li>
+          <li><strong>Play-On:</strong> choose what the shoulder buttons do with the lid shut, and songs listed by title.</li>
+          <li><strong>Long pages scroll,</strong> and changing a game's core never brings back an older resume.</li>
+          <li><strong>The blue dots</strong> in Settings mark what's new in 3.3, and go once you've looked.</li>
+        </ul>
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="panel install" id="install" role="tabpanel" aria-labelledby="t-install" hidden>
+  <div class="wrap">
+    <h2>Installing</h2>
+    <nav class="subtabs" role="tablist" aria-label="Installing">
+      <button class="subtab" role="tab" id="t-install-which" aria-controls="install-which" aria-selected="true">Which Edition?</button>
+      <button class="subtab" role="tab" id="t-install-single" aria-controls="install-single" aria-selected="false" tabindex="-1">Single SD Card</button>
+      <button class="subtab" role="tab" id="t-install-dual" aria-controls="install-dual" aria-selected="false" tabindex="-1">Dual SD Cards</button>
+      <button class="subtab" role="tab" id="t-install-from-slot" aria-controls="install-from-slot" aria-selected="false" tabindex="-1">Coming from slot</button>
+      <button class="subtab" role="tab" id="t-install-update" aria-controls="install-update" aria-selected="false" tabindex="-1">Updating</button>
+    </nav>
+
+    <div class="subpanel" id="install-which" role="tabpanel" aria-labelledby="t-install-which">
+      <p class="lede">Every release comes in two editions, built from the same code. Both play every system, and a system only gets a shelf when it has games on the card. Pick by how much you want to set up.</p>
+      <div class="ed-cards">
+        <div class="ed-card core-ed">
+          <h3><span class="ed-tab">Core</span> slotPlus Core</h3>
+          <p class="ed-for">Put games on the card and play</p>
+          <ul>
+            <li>For a gift, a child's handheld, or anyone who'd rather not open a menu</li>
+            <li>Every system comes set up: the bespoke cart slot, colour correction, Game Boy games filling the screen, games resuming where you left them</li>
+            <li>Most options are a plain On or Off</li>
+            <li>No accounts: no RetroAchievements, RomM or Gamebit</li>
+          </ul>
+          <a class="btn" href="https://github.com/nelynes/slotPlus/releases/latest/download/slot-core.zip">Download <code>slot-core.zip</code></a>
+        </div>
+        <div class="ed-card ultra-ed">
+          <h3><span class="ed-tab ultra-tab">Ultra</span> slotPlus Ultra</h3>
+          <p class="ed-for">Every door open, for tinkerers</p>
+          <ul>
+            <li>Every menu and every option</li>
+            <li>RetroAchievements, RomM and Gamebit</li>
+            <li>Save states with undo, screenshots and guides in a game</li>
+            <li>Shaders, overlays, frame blending and bezels for every system</li>
+          </ul>
+          <a class="btn ultra" href="https://github.com/nelynes/slotPlus/releases/latest/download/slot-plusultra.zip">Download <code>slot-plusultra.zip</code></a>
+        </div>
+      </div>
+      <p class="install-note">Not sure? Ultra is what slotPlus has always been, and what everyone on 3.0 updates into. Switch any time from Settings → Online → Check for Updates, or by swapping the <code>System/</code> folder; your games and saves stay. Going to Core starts you on Core's own settings. <a href="https://github.com/nelynes/slotPlus/blob/main/SETTINGS.md#which-edition-is-for-you">The two compared</a></p>
+    </div>
+
+    <div class="subpanel" id="install-single" role="tabpanel" aria-labelledby="t-install-single" hidden>
+      <ol class="install-steps">
+        <li>
+          <h3>Flash BaseOS to an SD Card</h3>
+          <p>Download the latest release of
+             <a href="https://github.com/pvaibhav/BaseOS/releases/latest">BaseOS</a> and write the <code>.img</code> to an SD card with
+             something like <a href="https://rufus.ie">RUFUS</a> or <a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a>.</p>
+          <p>Insert this card into the SD card slot labeled <code>SD1</code>.</p>
+        </li>
+        <li>
+          <h3>Expand the storage</h3>
+          <p>After inserting the SD card, power on your device. You should see a BaseOS boot logo and a message saying that storage is being expanded.</p>
+          <p>Once the storage is expanded, a message will say that no frontend was found. Power off your device.</p>
+        </li>
+        <li>
+          <h3>Download the latest release</h3>
+          <p>Fetch <a href="https://github.com/nelynes/slotPlus/releases/latest/download/slot-core.zip"><code>slot-core.zip</code></a> or <a href="https://github.com/nelynes/slotPlus/releases/latest/download/slot-plusultra.zip"><code>slot-plusultra.zip</code></a> from the <a href="https://github.com/nelynes/slotPlus/releases/latest">latest release</a>. <a href="#install-which">Which one?</a></p>
+        </li>
+        <li>
+          <h3>Copy it onto your SD Card</h3>
+          <p>Eject the SD card from <code>SD1</code> and connect it back to your computer. Unzip the release and copy the contents to the root of the SD card.</p>
+        </li>
+        <li>
+          <h3>Add your games</h3>
+          <p>Drop your legally obtained ROM files into their system's folder in <code>Games/</code>. The <a href="#systems">Systems</a> tab lists every folder and file type. You may optionally place labels into the matching folder in <code>Labels/</code>.</p>
+          <aside class="admonition" role="note">
+            <p class="admonition-title">ROMs must be unzipped!</p>
+            <p>slotPlus does not read <code>.zip</code> or <code>.7z</code> files.</p>
+          </aside>
+          <aside class="admonition" role="note">
+            <p class="admonition-title">Atari Lynx needs its boot ROM</p>
+            <p>Put your own copy of <code>lynxboot.img</code> in <code>BIOS/</code>. It is not included. No other system needs a BIOS.</p>
+          </aside>
+        </li>
+        <li>
+          <h3>Re-insert the card into <code>SD1</code> and boot!</h3>
+          <p>Each system's folders under <code>Games</code>, <code>Labels</code>, <code>Saves</code>, <code>States</code> and <code>Bezels</code> are created on first boot, if they aren't there already.</p>
+        </li>
+      </ol>
+    </div>
+
+    <div class="subpanel" id="install-dual" role="tabpanel" aria-labelledby="t-install-dual" hidden>
+      <ol class="install-steps">
+        <li>
+          <h3>Flash BaseOS to an SD Card</h3>
+          <p>Download the latest release of
+             <a href="https://github.com/pvaibhav/BaseOS/releases/latest">BaseOS</a> and write the <code>.img</code> to an SD card with
+             something like <a href="https://rufus.ie">RUFUS</a> or <a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a>.</p>
+          <p>Insert this card into the SD card slot labeled <code>SD1</code>.</p>
+        </li>
+        <li>
+          <h3>Download the latest release</h3>
+          <p>Fetch <a href="https://github.com/nelynes/slotPlus/releases/latest/download/slot-core.zip"><code>slot-core.zip</code></a> or <a href="https://github.com/nelynes/slotPlus/releases/latest/download/slot-plusultra.zip"><code>slot-plusultra.zip</code></a> from the <a href="https://github.com/nelynes/slotPlus/releases/latest">latest release</a>. <a href="#install-which">Which one?</a></p>
+        </li>
+        <li>
+          <h3>Copy it onto SD2</h3>
+          <p>Prepare your second SD card by formatting it to <code>FAT32</code> or <code>exFAT</code> with a <code>Master Boot Record (MBR)</code> partition scheme.</p>
+          <p>Once formatted, unzip the release and copy the contents to the second SD card.</p>
+        </li>
+        <li>
+          <h3>Add your games</h3>
+          <p>Drop your legally obtained ROM files into their system's folder in <code>Games/</code>. The <a href="#systems">Systems</a> tab lists every folder and file type. You may optionally place labels into the matching folder in <code>Labels/</code>.</p>
+          <aside class="admonition" role="note">
+            <p class="admonition-title">ROMs must be unzipped!</p>
+            <p>slotPlus does not read <code>.zip</code> or <code>.7z</code> files.</p>
+          </aside>
+          <aside class="admonition" role="note">
+            <p class="admonition-title">Atari Lynx needs its boot ROM</p>
+            <p>Put your own copy of <code>lynxboot.img</code> in <code>BIOS/</code>. It is not included. No other system needs a BIOS.</p>
+          </aside>
+        </li>
+        <li>
+          <h3>Put the second card into <code>SD2</code> and boot!</h3>
+          <p>Each system's folders are created on first boot, if they aren't there already.</p>
+        </li>
+      </ol>
+    </div>
+
+    <div class="subpanel" id="install-from-slot" role="tabpanel" aria-labelledby="t-install-from-slot" hidden>
+      <p class="lede">Already playing on slot? slotPlus drops in over it. Everything you have stays: games, saves, save states, labels, wallpapers, favorites and settings. You can go back to slot the same way.</p>
+      <ol class="install-steps">
+        <li>
+          <h3>Download Core or Ultra</h3>
+          <p>Pick an edition on the <a href="#install-which">Which Edition?</a> tab and unzip it.</p>
+        </li>
+        <li>
+          <h3>Replace the <code>System/</code> folder</h3>
+          <p>Connect the card that holds slot to your computer. That is the card in <code>SD1</code> if you use a single card, or the card in <code>SD2</code> if you use two.</p>
+          <p>Delete the <code>System/</code> folder on the card and copy the new <code>System/</code> folder from the zip in its place. Only the <code>System/</code> folder changes. Everything else on the card is yours and is left alone.</p>
+        </li>
+        <li>
+          <h3>Playing Lynx games? Add the boot ROM</h3>
+          <p>Put your own copy of <code>lynxboot.img</code> in <code>BIOS/</code>. No other system needs one.</p>
+        </li>
+        <li>
+          <h3>Put the card back and boot</h3>
+          <p>slotPlus creates the new systems' folders under <code>Games</code>, <code>Labels</code>, <code>Saves</code>, <code>States</code> and <code>Bezels</code>. Fill <code>Games/</code> and the new shelves appear.</p>
+        </li>
+      </ol>
+      <p class="install-note"><strong>Switching between Core and Ultra</strong> works the same way: replace <code>System/</code> with the other edition's, or use Settings → Online → Check for Updates. Your games and saves stay.</p>
+    </div>
+
+    <div class="subpanel" id="install-update" role="tabpanel" aria-labelledby="t-install-update" hidden>
+      <ol class="install-steps">
+        <li>
+          <h3>Download the latest release</h3>
+          <p>The easy way: Settings → Online → Check for Updates, over Wi-Fi. Or fetch the same edition you're running, Core or Ultra, from the <a href="https://github.com/nelynes/slotPlus/releases/latest">latest release</a> and unzip it.</p>
+          <p>On slotPlus 3.0 (the Plus edition)? Take Ultra: it's what Plus became, with the Game Gear, NeoGeo Pocket, TurboGrafx-16 and DS shelves added.</p>
+        </li>
+        <li>
+          <h3>Replace the <code>System/</code> folder</h3>
+          <p>Connect the card that holds slotPlus to your computer, delete its <code>System/</code> folder and copy the new one in its place.
+             Your games, saves, save states, labels, bezels and wallpapers all live outside <code>System/</code> and are left alone.</p>
+        </li>
+        <li>
+          <h3>Put the card back and boot!</h3>
+        </li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="panel guide" id="features" role="tabpanel" aria-labelledby="t-features" hidden>
+  <h2 class="sr-only">What slotPlus adds</h2>
+  <div class="guide-stage">
+      <div class="device pose-flat">
+        <div class="dv-lid">
+          <div class="dv-front">
+            <svg viewBox="0 0 820 725" role="img" aria-label="An Anbernic RG SP, straight on.">
+              <use href="#lidArt"/>
+            </svg>
+            <video class="screen-box guide-screen" width="720" height="480" muted playsinline preload="none"></video>
+          </div>
+          <div class="dv-back" aria-hidden="true">
+            <svg viewBox="0 0 820 725" preserveAspectRatio="none"><use href="#lidBackArt"/></svg>
+          </div>
+          <span class="dv-edge" aria-hidden="true"></span>
+          <span class="f3d side-l" aria-hidden="true"></span>
+          <span class="f3d side-r" aria-hidden="true"></span>
+        </div>
+        <div class="dv-deck">
+          <svg viewBox="0 725 820 830" aria-hidden="true" focusable="false">
+            <use href="#deckArt"/>
+          </svg>
+          <span class="f3d side-l deck-l" aria-hidden="true"></span>
+          <span class="f3d side-r deck-r" aria-hidden="true"></span>
+          <span class="f3d dv-bottom" aria-hidden="true"></span>
+          <span class="dv-ao" aria-hidden="true"></span>
+        </div>
+      </div>
+      <svg class="tv-cable" aria-hidden="true" focusable="false"><path class="tv-cable-line" d=""/></svg>
+      <div class="tv" aria-hidden="true">
+        <div class="tv-panel">
+          <div class="tv-glass">
+            <img class="tv-still" src="media/main.webp" alt="" width="720" height="480">
+            <canvas class="tv-picture" width="720" height="480"></canvas>
+          </div>
+          <span class="tv-led"></span>
+        </div>
+        <span class="tv-neck"></span>
+        <span class="tv-foot"></span>
+      </div>
+  </div>
+  <div class="guide-body">
+  <p class="guide-intro">What slotPlus adds to slot. For everything else, slot's own guide has you covered.</p>
+  <ol class="guide-steps">
+      <li class="step" id="shelves" data-clip="main.mp4">
+        <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+        <h3>More Shelves</h3>
+        <p><kbd>L1</kbd> and <kbd>R1</kbd> switch shelves, just like slot.<br>WonderSwan, Atari Lynx, Pokémon mini, Game Gear, NeoGeo Pocket, TurboGrafx-16, Nintendo DS, PokeDaisy and PICO-8 each get one, as soon as they have games on the card. In Ultra, <kbd>SELECT</kbd> + <kbd>L1</kbd> or <kbd>R1</kbd> lists them all.</p>
+      </li>
+      <li class="step" id="carts" data-still="carts.webp">
+        <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+        <h3>A Cart for Every System</h3>
+        <p>Each system gets its own cart, drawn in slot's look.<br>WonderSwan games come in black, WonderSwan Color games in frosted clear.<br>Give any game its own shell in <code>Config/cart_shell.txt</code>.</p>
+      </li>
+      <li class="step" id="cartslot" data-clip="cartslot.mp4">
+        <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+        <h3>A Cart Slot for Every System</h3>
+        <p>Set Settings &gt; Look &gt; Cart Slot to Bespoke (Core starts there) and the slot on each shelf becomes the back of that system's handheld.<br>A pearl WonderSwan, a Lynx II, a blue Pokémon mini, a Game Gear, a carbon NeoGeo Pocket Color, a TurboExpress, a silver DS Lite, and daisies for PokeDaisy.<br>The Game Boy shelves keep slot's own.</p>
+      </li>
+      <li class="step" id="hucard" data-clip="hucard.mp4">
+        <p class="badges"><span class="badge ultra">Ultra</span></p>
+        <h3>HuCards Go In Contacts First</h3>
+        <p>A HuCard turns end over end before it slides into the slot.<br>It turns back upright when you eject it.</p>
+      </li>
+      <li class="step" id="nds" data-clip="ds.mp4">
+        <p class="badges"><span class="badge ultra">Ultra</span></p>
+        <h3>Two Screens and a Stylus</h3>
+        <p>DS games play on DSperate, at full speed.<br><kbd>L2</kbd> swaps the main screen, and <kbd>SELECT</kbd> + <kbd>L2</kbd> steps through Both Screens, One Screen, Full Screen, Side by Side and Picture in Picture.<br>Hold <kbd>R2</kbd> and the D-pad moves a stylus over the bottom screen, and <kbd>A</kbd> touches.</p>
+      </li>
+      <li class="step" id="turned" data-clip="turned.mp4">
+        <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+        <h3>Games Made to Be Held Sideways</h3>
+        <p>Vertical WonderSwan games and sideways Lynx games are drawn turned, for playing with the handheld on its side.<br><kbd>START</kbd> on a Lynx cart turns it over to choose how you'll hold it.<br><kbd>SELECT</kbd> stands the picture upright instead.</p>
+      </li>
+      <li class="step" id="stretch" data-clip="stretch.mp4">
+        <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+        <h3>Stretch Every System</h3>
+        <p><kbd>L1</kbd> stretches Game Gear, NeoGeo Pocket and TurboGrafx-16 games.<br><kbd>R1</kbd> puts them back.<br>WonderSwan and Lynx games stretch with a line in <code>Config/video_mode.txt</code>.</p>
+      </li>
+      <li class="step" id="screen" data-clip="screen.mp4">
+        <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+        <h3>Shaders and Bezels for Each System</h3>
+        <p>In Ultra, each system has its own page under Screen, with its own Shader and Bezel, and bundled bezels for the Game Gear, NeoGeo Pocket, TurboGrafx-16 and Nintendo DS.<br><kbd>SELECT</kbd> + <kbd>B</kbd> / <kbd>A</kbd> steps through that system's shaders.<br>Core keeps it to one choice per system: Clean or Retro.</p>
+      </li>
+      <li class="step" id="transparency" data-clip="transparency.mp4">
+        <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+        <h3>Pixel Transparency</h3>
+        <p>A new Transparent shader for Game Boy and Game Boy Color.<br>Light pixels let a warm, grainy backing show through, and dark pixels cast soft shadows onto it.</p>
+      </li>
+      <li class="step" id="hdmi" data-clip="main.mp4" data-tv>
+        <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+        <h3>HDMI Support</h3>
+        <p>Plug a TV into the mini-HDMI port and the shelf and games move to it, sound and all.<br>Pull the cable mid-game and slotPlus saves, moves back to the handheld and carries on.</p>
+      </li>
+      <li class="step" id="achievements" data-clip="achievements.mp4">
+        <p class="badges"><span class="badge ultra">Ultra</span></p>
+        <h3>RetroAchievements</h3>
+        <p>Game Boy, Game Boy Color, Game Boy Advance, WonderSwan, Atari Lynx, Game Gear, NeoGeo Pocket and TurboGrafx-16 games, and PokeDaisy's, earn achievements, with a banner and the achievement's own badge.<br>Enter your account in Settings &gt; Online &gt; RetroAchievements and pick Download Achievement Sets. A gold trophy on the shelf marks a game that has one.<br>Wi-Fi stays off while you play; what you earn is sent when you're back on the shelf.</p>
+      </li>
+  </ol>
+  <div class="stepper">
+    <button class="step-nav" type="button" id="step-prev" aria-label="Previous step">&#8592;</button>
+    <p class="step-count" aria-live="polite"><span id="step-at">1</span> of <span id="step-of">11</span></p>
+    <button class="step-nav" type="button" id="step-next" aria-label="Next step">&#8594;</button>
+  </div>
+  <p class="guide-more"><a class="btn ghost" href="https://slot-cfw.fyi/#guide">slot's guide</a> <span>Carousel, save states, rewind, link cable and the rest.</span></p>
+  <p class="guide-more"><a class="btn ghost" href="https://github.com/nelynes/slotPlus/blob/main/LINKING.md">Link play guide</a> <span>Hosting and joining, trading Pokémon between versions, Mario Kart and the rest.</span></p>
+  </div>
+</section>
+
+<section class="panel reference systems" id="systems" role="tabpanel" aria-labelledby="t-systems" hidden>
+  <div class="wrap">
+    <h2>Systems</h2>
+    <nav class="subtabs" role="tablist" aria-label="Systems">
+      <button class="subtab" role="tab" id="t-sys-shared" aria-controls="sys-shared" aria-selected="true">Every System</button>
+      <button class="subtab" role="tab" id="t-sys-ws" aria-controls="sys-ws" aria-selected="false" tabindex="-1">WonderSwan</button>
+      <button class="subtab" role="tab" id="t-sys-lynx" aria-controls="sys-lynx" aria-selected="false" tabindex="-1">Atari Lynx</button>
+      <button class="subtab" role="tab" id="t-sys-pm" aria-controls="sys-pm" aria-selected="false" tabindex="-1">Pokémon mini</button>
+      <button class="subtab" role="tab" id="t-sys-gg" aria-controls="sys-gg" aria-selected="false" tabindex="-1">Game Gear</button>
+      <button class="subtab" role="tab" id="t-sys-ngp" aria-controls="sys-ngp" aria-selected="false" tabindex="-1">NeoGeo Pocket</button>
+      <button class="subtab" role="tab" id="t-sys-tg16" aria-controls="sys-tg16" aria-selected="false" tabindex="-1">TurboGrafx-16</button>
+      <button class="subtab" role="tab" id="t-sys-nds" aria-controls="sys-nds" aria-selected="false" tabindex="-1">Nintendo DS</button>
+      <button class="subtab" role="tab" id="t-sys-pokedaisy" aria-controls="sys-pokedaisy" aria-selected="false" tabindex="-1">PokeDaisy</button>
+      <button class="subtab" role="tab" id="t-sys-pico8" aria-controls="sys-pico8" aria-selected="false" tabindex="-1">PICO-8</button>
+    </nav>
+
+    <div class="subpanel" id="sys-shared" role="tabpanel" aria-labelledby="t-sys-shared">
+      <p class="lede">What every added system has in common. The Game Boy systems work exactly as they do in <a href="https://slot-cfw.fyi/#buttons">slot</a>.</p>
+      <dl class="keys">
+        <div class="key"><dt>Shelf</dt><dd>Each system gets its own shelf. Its folders under <code>Games</code>, <code>Labels</code>, <code>Saves</code>, <code>States</code> and <code>Bezels</code> are created on first boot.</dd></div>
+        <div class="key"><dt>Label art</dt><dd>Optional PNGs in <code>Labels/&lt;folder&gt;/&lt;game name&gt;.png</code>, named after the game's file without its extension. Art of another size is scaled to cover the label and cropped, except on HuCards, which keep the art's own shape.</dd></div>
+        <div class="key"><dt>Controls</dt><dd>The In-Game controls page in Settings covers every system, so any of the buttons below can be moved. The tables show where they start.</dd></div>
+        <div class="key"><dt>Screen menu</dt><dd>Each system with games on the card has its own page under Screen, with its own Shader and Bezel, beside General for Brightness and Blue Light (in Core, one Shader row: Clean or Retro). <kbd>SELECT</kbd> + <kbd>B</kbd> / <kbd>A</kbd> in a game steps through that system's shaders.</dd></div>
+        <div class="key"><dt>Your own bezels</dt><dd>PNGs in <code>Bezels/&lt;folder&gt;/</code> the size of the screen, with the screen area transparent: 720x480, or 640x480 on a 4:3 handheld such as the RG 35XXSP, where it shows pixel for pixel and the SP frame is offered too. A bezel shows at actual size, not when the picture is stretched.</dd></div>
+        <div class="key"><dt>Stretch</dt><dd>Game Gear, NeoGeo Pocket and TurboGrafx-16: <kbd>L1</kbd> stretches, <kbd>R1</kbd> gives back actual size. Lynx and WonderSwan use L1 and R1 as game buttons, so a game is set to stretch in <code>Config/video_mode.txt</code>, as <code>Game Name (USA) = stretch</code>. Each game remembers its choice. The Nintendo DS has screen layouts instead.</dd></div>
+        <div class="key"><dt>Cart shells</dt><dd>Each system's carts have a default shell. <code>Config/cart_shell.txt</code> gives a single game its own.</dd></div>
+        <div class="key"><dt>Two-tone carts</dt><dd>Famicom Mini carts are red in front and white behind, as they came. Give any game a two-tone shell with a fourth colour in <code>Config/cart_shell.txt</code>.</dd></div>
+        <div class="key"><dt>RetroAchievements</dt><dd>In Ultra, Game Boy, Game Boy Color, Game Boy Advance, WonderSwan, Atari Lynx, Game Gear, NeoGeo Pocket and TurboGrafx-16 games, and PokeDaisy's, earn softcore achievements. Enter your account in Settings → Online → RetroAchievements and use Download Achievement Sets there (X refreshes them all). Achievements earned while playing are kept on the card and sent when you're back on the shelf.</dd></div>
+        <div class="key"><dt>States and resume</dt><dd>Save states and the resume state work as they do for every other system.</dd></div>
+      </dl>
+    </div>
+
+    <div class="subpanel" id="sys-ws" role="tabpanel" aria-labelledby="t-sys-ws" hidden>
+      <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+      <dl class="keys">
+        <div class="key"><dt>Games</dt><dd><code>.ws</code> and <code>.wsc</code> in <code>Games/WS/</code>. Both share one shelf.</dd></div>
+        <div class="key"><dt>BIOS</dt><dd>Not needed</dd></div>
+        <div class="key"><dt>Core</dt><dd>Beetle WonderSwan (Cygne)</dd></div>
+        <div class="key"><dt>Label art</dt><dd><code>Labels/WS/</code>, about 324x132 px</dd></div>
+        <div class="key"><dt>Picture</dt><dd>Horizontal games at 3x, or stretched through <code>Config/video_mode.txt</code>. Vertical games are turned (below).</dd></div>
+        <div class="key"><dt>Shaders</dt><dd>Off, LCD3x, Grid, Simpletex, Shimmerless</dd></div>
+        <div class="key"><dt>Bezel</dt><dd>Your own in <code>Bezels/WS/</code></dd></div>
+        <div class="key"><dt>Cart</dt><dd>The wide WonderSwan cart: black for a WonderSwan game, frosted smoke-clear with the board showing through for a WonderSwan Color game</dd></div>
+        <div class="key"><dt>Saves</dt><dd>Battery saves in <code>Saves/WS/</code></dd></div>
+      </dl>
+      <h3>Controls, horizontal games</h3>
+      <p class="note">The WonderSwan has two sets of four direction buttons: the X pad on the left and the Y pad on the right.</p>
+      <dl class="keys">
+        <div class="key"><dt><kbd>D-pad</kbd></dt><dd>X pad</dd></div>
+        <div class="key"><dt><kbd>A</kbd> / <kbd>B</kbd></dt><dd>A / B</dd></div>
+        <div class="key"><dt><kbd>START</kbd></dt><dd>Start</dd></div>
+        <div class="key"><dt>Hold <kbd>L1</kbd> + <kbd>D-pad</kbd></dt><dd>Y pad</dd></div>
+        <div class="key"><dt>Hold <kbd>R1</kbd> + <kbd>X</kbd> <kbd>A</kbd> <kbd>B</kbd> <kbd>Y</kbd></dt><dd>Y pad: X up, A right, B down, Y left</dd></div>
+      </dl>
+      <h3>Vertical games</h3>
+      <p class="note">Recognised from the ROM. Play them one of two ways: turn the handheld 90 degrees counter-clockwise and leave the picture sideways at full size, or press <kbd>SELECT</kbd> to stand it upright at 2x.</p>
+      <dl class="keys">
+        <div class="key"><dt><kbd>D-pad</kbd></dt><dd>Y pad</dd></div>
+        <div class="key"><dt><kbd>X</kbd> <kbd>A</kbd> <kbd>B</kbd> <kbd>Y</kbd></dt><dd>X pad</dd></div>
+        <div class="key"><dt><kbd>L1</kbd> / <kbd>R1</kbd></dt><dd>A / B</dd></div>
+        <div class="key"><dt><kbd>SELECT</kbd></dt><dd>Picture upright or sideways</dd></div>
+      </dl>
+    </div>
+
+    <div class="subpanel" id="sys-lynx" role="tabpanel" aria-labelledby="t-sys-lynx" hidden>
+      <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+      <aside class="admonition" role="note">
+        <p class="admonition-title">Lynx games need <code>lynxboot.img</code></p>
+        <p>The Lynx boot ROM is not included. Put your own copy in <code>BIOS/</code>.</p>
+      </aside>
+      <dl class="keys">
+        <div class="key"><dt>Games</dt><dd><code>.lnx</code> and <code>.lyx</code> in <code>Games/Lynx/</code></dd></div>
+        <div class="key"><dt>Core</dt><dd>Beetle Lynx</dd></div>
+        <div class="key"><dt>Label art</dt><dd><code>Labels/Lynx/</code>, about 284x190 px</dd></div>
+        <div class="key"><dt>Picture</dt><dd>4x, or stretched through <code>Config/video_mode.txt</code>. Games made to be held sideways are drawn turned (below).</dd></div>
+        <div class="key"><dt>Shaders</dt><dd>Off, LCD3x, Grid, Dot, Shimmerless</dd></div>
+        <div class="key"><dt>Bezel</dt><dd>Your own in <code>Bezels/Lynx/</code></dd></div>
+        <div class="key"><dt>Cart</dt><dd>The curved-lip card, with its gold contacts behind a clear strip at the foot</dd></div>
+        <div class="key"><dt>Saves</dt><dd>The core has no battery saves. Use save states and the resume state.</dd></div>
+      </dl>
+      <h3>Controls</h3>
+      <dl class="keys">
+        <div class="key"><dt><kbd>D-pad</kbd></dt><dd>D-pad</dd></div>
+        <div class="key"><dt><kbd>A</kbd> / <kbd>B</kbd></dt><dd>A / B</dd></div>
+        <div class="key"><dt><kbd>L1</kbd> / <kbd>R1</kbd></dt><dd>Option 1 / Option 2</dd></div>
+        <div class="key"><dt><kbd>START</kbd></dt><dd>Pause</dd></div>
+        <div class="key"><dt><kbd>SELECT</kbd></dt><dd>Picture upright, or the way the game is made to be held</dd></div>
+        <div class="key"><dt>Hold <kbd>X</kbd> / <kbd>Y</kbd></dt><dd>Turbo A / turbo B</dd></div>
+      </dl>
+      <h3>Games that turn</h3>
+      <p class="note">Some Lynx games were made to be held on their side, one way or the other. These start with the picture drawn the way the game is made, at full size: turn the handheld the way it was meant to be held and the game is upright, with the D-pad following it. Beetle Lynx knows many of these games, and slotPlus also recognises Klax, Gauntlet III, Lexis and NFL Football by name.</p>
+      <h3>Choosing a rotation</h3>
+      <p class="note">On the shelf, press <kbd>START</kbd> on a Lynx cart to turn it over. Its back has a socket for each way you can hold the handheld: Upright, 90CCW, 90CW and 180. Move the chip with the <kbd>D-pad</kbd> and press <kbd>A</kbd> to keep it, or <kbd>B</kbd> to leave it as it was. The game then starts upright for the way you chose, with the D-pad turned to match, whichever way it was made to be held. In a game, <kbd>SELECT</kbd> switches to the picture upright and back.</p>
+      <p class="note">For a sideways game slotPlus doesn't recognise, add a line to <code>Config/lynx_rotation.txt</code> so it knows which way the game is made:</p>
+      <pre><code>Game Name (USA) = 90</code></pre>
+      <p class="note">The values are <code>auto</code>, <code>0</code>, <code>90</code>, <code>270</code>, <code>180</code> and <code>manual</code>. If a game comes up upside down, swap 90 for 270. With <code>manual</code>, each <kbd>SELECT</kbd> turns the picture another quarter, so you can find the right value.</p>
+    </div>
+
+    <div class="subpanel" id="sys-pm" role="tabpanel" aria-labelledby="t-sys-pm" hidden>
+      <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+      <dl class="keys">
+        <div class="key"><dt>Games</dt><dd><code>.min</code> in <code>Games/PokeMini/</code></dd></div>
+        <div class="key"><dt>BIOS</dt><dd>Not needed: PokeMini has its own</dd></div>
+        <div class="key"><dt>Core</dt><dd>PokeMini</dd></div>
+        <div class="key"><dt>Label art</dt><dd><code>Labels/PokeMini/</code>, about 248x136 px</dd></div>
+        <div class="key"><dt>Picture</dt><dd>Shown at 6x, or at 7.5x to fill the screen with Settings → Screen → Pokémon mini → Full Screen. The screen's grey shades come from its LCD's ghosting, so they're kept.</dd></div>
+        <div class="key"><dt>Shaders</dt><dd>Off, LCD3x, Grid (the default), Dot, Shimmerless, Transparent</dd></div>
+        <div class="key"><dt>Bezel</dt><dd>Your own in <code>Bezels/PokeMini/</code></dd></div>
+        <div class="key"><dt>Cart</dt><dd>The small Pokémon mini cart. With Cart Slot on Bespoke, the slot is the back of a blue Pokémon mini. START opens the cart to its board.</dd></div>
+        <div class="key"><dt>Saves</dt><dd><code>Saves/PokeMini/</code>, plus save states and the resume state</dd></div>
+      </dl>
+      <h3>Controls</h3>
+      <p class="note">The Pokémon mini has no Start button. L1 and R1 are the game's own buttons, so its picture size is the one Full Screen setting rather than each game's.</p>
+      <dl class="keys">
+        <div class="key"><dt><kbd>D-pad</kbd></dt><dd>D-pad</dd></div>
+        <div class="key"><dt><kbd>A</kbd> / <kbd>B</kbd></dt><dd>A / B</dd></div>
+        <div class="key"><dt><kbd>R1</kbd></dt><dd>C button</dd></div>
+        <div class="key"><dt><kbd>L1</kbd></dt><dd>Shake (the handheld rumbles)</dd></div>
+        <div class="key"><dt><kbd>SELECT</kbd></dt><dd>Power</dd></div>
+        <div class="key"><dt>Hold <kbd>X</kbd> / <kbd>Y</kbd></dt><dd>Turbo A / turbo B</dd></div>
+      </dl>
+    </div>
+
+    <div class="subpanel" id="sys-gg" role="tabpanel" aria-labelledby="t-sys-gg" hidden>
+      <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+      <dl class="keys">
+        <div class="key"><dt>Games</dt><dd><code>.gg</code> in <code>Games/GG/</code></dd></div>
+        <div class="key"><dt>BIOS</dt><dd>Not needed</dd></div>
+        <div class="key"><dt>Core</dt><dd>Gearsystem</dd></div>
+        <div class="key"><dt>Label art</dt><dd><code>Labels/GG/</code>, about 290x200 px</dd></div>
+        <div class="key"><dt>Picture</dt><dd>The 160x144 screen at 3x, or stretched</dd></div>
+        <div class="key"><dt>Shaders</dt><dd>Off, LCD3x, Grid, Simpletex, Shimmerless</dd></div>
+        <div class="key"><dt>Bezel</dt><dd>A bundled Default, a black face with the Game Gear's green power light above the screen, or your own in <code>Bezels/GG/</code></dd></div>
+        <div class="key"><dt>Cart</dt><dd>The Game Gear pak: a raised hood with grip ridges over the label and the SEGA plaque at the foot. Black by default.</dd></div>
+        <div class="key"><dt>Saves</dt><dd>Battery saves in <code>Saves/GG/</code></dd></div>
+      </dl>
+      <h3>Controls</h3>
+      <dl class="keys">
+        <div class="key"><dt><kbd>D-pad</kbd></dt><dd>D-pad</dd></div>
+        <div class="key"><dt><kbd>B</kbd> / <kbd>A</kbd></dt><dd>Button 1 / Button 2</dd></div>
+        <div class="key"><dt><kbd>START</kbd></dt><dd>Start</dd></div>
+        <div class="key"><dt><kbd>L1</kbd> / <kbd>R1</kbd></dt><dd>Stretch / actual size</dd></div>
+        <div class="key"><dt>Hold <kbd>Y</kbd> / <kbd>X</kbd></dt><dd>Turbo 1 / turbo 2</dd></div>
+        <div class="key"><dt><kbd>SELECT</kbd></dt><dd>Nothing: the Game Gear has no Select</dd></div>
+      </dl>
+    </div>
+
+    <div class="subpanel" id="sys-ngp" role="tabpanel" aria-labelledby="t-sys-ngp" hidden>
+      <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+      <dl class="keys">
+        <div class="key"><dt>Games</dt><dd><code>.ngp</code>, <code>.ngc</code> and <code>.ngpc</code> in <code>Games/NGP/</code>. Black-and-white and colour games share one shelf.</dd></div>
+        <div class="key"><dt>BIOS</dt><dd>Not needed: the core stands in for it</dd></div>
+        <div class="key"><dt>Core</dt><dd>Beetle NeoPop, in English where a game has both languages</dd></div>
+        <div class="key"><dt>Label art</dt><dd><code>Labels/NGP/</code>, about 246x133 px</dd></div>
+        <div class="key"><dt>Picture</dt><dd>The 160x152 screen at 3x, or stretched</dd></div>
+        <div class="key"><dt>Shaders</dt><dd>Off, LCD3x, Grid, Simpletex, Shimmerless</dd></div>
+        <div class="key"><dt>Bezel</dt><dd>A bundled Default with the NeoGeo Pocket name and logo down the left side, or your own in <code>Bezels/NGP/</code></dd></div>
+        <div class="key"><dt>Cart</dt><dd>The NeoGeo Pocket pak: a ridged cap, the label in a recessed frame, and a lower band with SNK and NGP plaques and a down arrow. Dark grey by default.</dd></div>
+        <div class="key"><dt>Saves</dt><dd><code>Saves/NGP/&lt;game name&gt;.flash</code></dd></div>
+      </dl>
+      <aside class="admonition" role="note">
+        <p class="admonition-title">Saves are written when the game stops</p>
+        <p>Eject the cart, power off or restart from the menu as usual, and slotPlus stops the core first so the save is written. Switching off with the power switch mid-game can lose it.</p>
+      </aside>
+      <h3>Controls</h3>
+      <p class="note">The buttons follow the NeoGeo Pocket's layout, so its A is the left button and its B the right one.</p>
+      <dl class="keys">
+        <div class="key"><dt><kbd>D-pad</kbd></dt><dd>Joystick</dd></div>
+        <div class="key"><dt><kbd>B</kbd> / <kbd>A</kbd></dt><dd>A / B</dd></div>
+        <div class="key"><dt><kbd>START</kbd></dt><dd>Option</dd></div>
+        <div class="key"><dt><kbd>L1</kbd> / <kbd>R1</kbd></dt><dd>Stretch / actual size</dd></div>
+        <div class="key"><dt>Hold <kbd>Y</kbd> / <kbd>X</kbd></dt><dd>Turbo A / turbo B</dd></div>
+      </dl>
+    </div>
+
+    <div class="subpanel" id="sys-tg16" role="tabpanel" aria-labelledby="t-sys-tg16" hidden>
+      <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+      <dl class="keys">
+        <div class="key"><dt>Games</dt><dd>HuCard games as <code>.pce</code> in <code>Games/TG16/</code>. CD and SuperGrafx games are not supported.</dd></div>
+        <div class="key"><dt>BIOS</dt><dd>Not needed: HuCards boot straight in</dd></div>
+        <div class="key"><dt>Core</dt><dd>Beetle PCE Fast, with the two-button pad</dd></div>
+        <div class="key"><dt>Label art</dt><dd><code>Labels/TG16/</code>, 191 px wide and up to 163 px tall. The art spans the card at its own shape and sits at the bottom, so a shorter label leaves plain card above it, as on real HuCards.</dd></div>
+        <div class="key"><dt>Picture</dt><dd>Most games draw 256x240, shown at 2x. Wider modes up to 352 stay at 2x; the 512-wide mode is drawn 1x across and 2x down.</dd></div>
+        <div class="key"><dt>Shaders</dt><dd>Off, LCD3x, Grid, Dot, Shimmerless</dd></div>
+        <div class="key"><dt>Bezel</dt><dd>Four bundled: TG16 and PCE, each with a Wide version for games that draw 320 wide. Or your own in <code>Bezels/TG16/</code>, with the 512x480 window from x 104 clear (640x480 from x 40 for a wide one).</dd></div>
+        <div class="key"><dt>Cart</dt><dd>The HuCard. It turns end over end to go into the slot contacts first, and turns back when it comes out.</dd></div>
+        <div class="key"><dt>Saves</dt><dd>Backup memory in <code>Saves/TG16/</code></dd></div>
+      </dl>
+      <h3>Controls</h3>
+      <p class="note">The buttons follow the TurboExpress: II on the left, I on the right.</p>
+      <dl class="keys">
+        <div class="key"><dt><kbd>D-pad</kbd></dt><dd>D-pad</dd></div>
+        <div class="key"><dt><kbd>B</kbd> / <kbd>A</kbd></dt><dd>II / I</dd></div>
+        <div class="key"><dt><kbd>START</kbd></dt><dd>Run</dd></div>
+        <div class="key"><dt><kbd>SELECT</kbd></dt><dd>Select. Select + Run resets the game, as on the real console.</dd></div>
+        <div class="key"><dt><kbd>L1</kbd> / <kbd>R1</kbd></dt><dd>Stretch / actual size</dd></div>
+        <div class="key"><dt>Hold <kbd>Y</kbd> / <kbd>X</kbd></dt><dd>Turbo II / turbo I</dd></div>
+      </dl>
+    </div>
+    <div class="subpanel" id="sys-nds" role="tabpanel" aria-labelledby="t-sys-nds" hidden>
+      <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+      <dl class="keys">
+        <div class="key"><dt>Games</dt><dd><code>.nds</code> in <code>Games/NDS/</code></dd></div>
+        <div class="key"><dt>BIOS</dt><dd>Not needed: DSperate boots games straight in. Your own <code>bios7.bin</code>, <code>bios9.bin</code> and <code>firmware.bin</code> in <code>BIOS/</code> are used if they're there.</dd></div>
+        <div class="key"><dt>Core</dt><dd>DSperate, with its recompiler on</dd></div>
+        <div class="key"><dt>Label art</dt><dd><code>Labels/NDS/</code>, about 230x250 px (0.92:1), the upright shape of a DS card's label. Without art, the card shows the game's name.</dd></div>
+        <div class="key"><dt>Picture</dt><dd>The two 256x192 screens, in the layout you pick</dd></div>
+        <div class="key"><dt>Shaders</dt><dd>Off, LCD3x, Grid, Dot, Shimmerless, shown wherever the main screen is drawn at 2x or more. Both Screens and the small second screen are drawn plain.</dd></div>
+        <div class="key"><dt>Bezel</dt><dd>DS Lite, bundled and the default, with a bezel for each layout. Or your own in <code>Bezels/NDS/</code>: one PNG drawn over every layout, or a bezel set, a folder with a PNG for each layout (<code>both-screens.png</code>, <code>one-screen.png</code>, <code>full-screen.png</code>, <code>side-by-side.png</code>, <code>picture-in-picture.png</code>) that follows the layout as you change it.</dd></div>
+        <div class="key"><dt>Cart</dt><dd>The DS game card, which goes into the slot narrower than the other carts. With Cart Slot on Bespoke, the slot is the back of a silver DS Lite.</dd></div>
+        <div class="key"><dt>Saves</dt><dd><code>Saves/NDS/</code>. No rewind for DS games: their states are about 6 MB each.</dd></div>
+        <div class="key"><dt>Speed</dt><dd>Full speed on the RG SP. In the heaviest 3D scenes it skips drawing the odd frame so the game keeps full speed, and the CPU runs at full clock while a DS game plays.</dd></div>
+      </dl>
+      <h3>Screen layouts</h3>
+      <p class="note"><kbd>L2</kbd> swaps the main screen. <kbd>SELECT</kbd> + <kbd>L2</kbd> steps through the layouts, and each game remembers its own.</p>
+      <dl class="keys">
+        <div class="key"><dt>Both Screens</dt><dd>Both, the main one on top, at 1.25x. Where each game starts.</dd></div>
+        <div class="key"><dt>One Screen</dt><dd>The main screen alone at 2x</dd></div>
+        <div class="key"><dt>Full Screen</dt><dd>The main screen alone at 2.5x, as big as it goes at 4:3</dd></div>
+        <div class="key"><dt>Side by Side</dt><dd>The main screen at 2x, the other one small beside it</dd></div>
+        <div class="key"><dt>Picture in Picture</dt><dd>The main screen at full size, the other at 1x in its corner</dd></div>
+      </dl>
+      <h3>Controls</h3>
+      <dl class="keys">
+        <div class="key"><dt><kbd>D-pad</kbd></dt><dd>D-pad</dd></div>
+        <div class="key"><dt><kbd>A</kbd> <kbd>B</kbd> <kbd>X</kbd> <kbd>Y</kbd></dt><dd>A, B, X, Y</dd></div>
+        <div class="key"><dt><kbd>L1</kbd> / <kbd>R1</kbd></dt><dd>L / R</dd></div>
+        <div class="key"><dt><kbd>START</kbd> / <kbd>SELECT</kbd></dt><dd>Start / Select</dd></div>
+        <div class="key"><dt><kbd>L2</kbd></dt><dd>Swap the main screen</dd></div>
+        <div class="key"><dt><kbd>SELECT</kbd> + <kbd>L2</kbd></dt><dd>Next layout</dd></div>
+        <div class="key"><dt>Hold <kbd>R2</kbd></dt><dd>The stylus: the D-pad moves it over the bottom screen, <kbd>A</kbd> touches. While it's out, the bottom screen is the main one.</dd></div>
+      </dl>
+      <p class="note">L2 and R2 are the DS's here, so for fast forward bind the Fast Forward Toggle shortcut, or move Fast Forward, on the Shortcuts page.</p>
+    </div>
+
+    <div class="subpanel" id="sys-pokedaisy" role="tabpanel" aria-labelledby="t-sys-pokedaisy" hidden>
+      <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+      <p class="lede">A shelf for Pokémon games played on <a href="https://gitlab.com/pokedaisy/pokedaisy">PokeDaisy</a> by Lidor Itzhari, which runs them with a companion: your party, bag, Pokédex, map and a guide, read live from the game, plus a quick menu of shortcuts.</p>
+      <dl class="keys">
+        <div class="key"><dt>Games</dt><dd><code>.gba</code>, <code>.gb</code> and <code>.gbc</code> together in <code>Games/PokeDaisy/</code>. Putting a game there is how you choose PokeDaisy for it; the same game can stay on its own shelf too.</dd></div>
+        <div class="key"><dt>BIOS</dt><dd>Not needed</dd></div>
+        <div class="key"><dt>Core</dt><dd>PokeDaisy: over armGBA for Game Boy Advance games, over mGBA for Game Boy and Game Boy Color games</dd></div>
+        <div class="key"><dt>Label art</dt><dd><code>Labels/PokeDaisy/</code>, or the game's own system's folder when that has none</dd></div>
+        <div class="key"><dt>Picture</dt><dd>PokeDaisy draws its own screen round the game, and it always fills the screen. No shader, bezel or overlay.</dd></div>
+        <div class="key"><dt>Cart</dt><dd>Each game's own system's cart, side by side on one shelf. With Cart Slot on Bespoke, the slot is a meadow-green shell with small daisies.</dd></div>
+        <div class="key"><dt>Saves</dt><dd>The game's save is its system's (<code>Saves/GBA/</code> for a Game Boy Advance game), so a game moved between shelves keeps its progress. Save states and the resume state are in <code>States/PokeDaisy/</code>.</dd></div>
+        <div class="key"><dt>RetroAchievements</dt><dd>In Ultra, softcore, from the same set as on the game's own shelf. Paused while PokeDaisy's Flight Area is Anywhere, with a pill in the corner saying so.</dd></div>
+      </dl>
+      <h3>Controls</h3>
+      <dl class="keys">
+        <div class="key"><dt><kbd>X</kbd></dt><dd>PokeDaisy's companion</dd></div>
+        <div class="key"><dt><kbd>Y</kbd></dt><dd>PokeDaisy's quick menu</dd></div>
+        <div class="key"><dt>The rest</dt><dd>As on the game's own shelf</dd></div>
+      </dl>
+    </div>
+
+    <div class="subpanel" id="sys-pico8" role="tabpanel" aria-labelledby="t-sys-pico8" hidden>
+      <p class="badges"><span class="badge core">Core</span><span class="badge ultra">Ultra</span></p>
+      <p class="lede"><a href="https://www.lexaloffle.com/pico-8.php">PICO-8</a> is Lexaloffle's fantasy console: tiny games on a 128x128 screen in 16 colours. Its games play on <a href="https://github.com/jtothebell/fake-08">fake-08</a>, an open PICO-8 player, so the shelf needs nothing else. If you own PICO-8, add it for Splore and to play any cart on PICO-8 itself.</p>
+      <dl class="keys">
+        <div class="key"><dt>Games</dt><dd><code>.p8</code> and <code>.p8.png</code> carts in <code>Games/PICO8/</code></dd></div>
+        <div class="key"><dt>BIOS</dt><dd>Not needed. For Splore and PICO-8 itself, <code>pico8_64</code> and <code>pico8.dat</code> from PICO-8's Raspberry Pi download, in <code>Bios/</code></dd></div>
+        <div class="key"><dt>Core</dt><dd>fake-08, or PICO-8 itself, picked per cart on its board when PICO-8 is in <code>Bios/</code></dd></div>
+        <div class="key"><dt>Label art</dt><dd>None needed: each cart carries its own label picture, name and author</dd></div>
+        <div class="key"><dt>Picture</dt><dd>Sharp and square, at 3x or filling the screen's height, kept per game. Shader: Off or Shimmerless, which keeps every pixel the same size when it fills the height (Core keeps Shimmerless)</dd></div>
+        <div class="key"><dt>Cart</dt><dd>A fantasy cartridge: light grey, a ribbed grip, the cart's label in a dark window and its name and author on a paper strip. With Cart Slot on Bespoke, a made-up console drawn as pixel art in PICO-8's colours</dd></div>
+        <div class="key"><dt>Saves</dt><dd>A game's saved data in <code>Saves/PICO8/cdata/</code>, shared with PICO-8 itself, plus save states and resume on fake-08. No rewind</dd></div>
+        <div class="key"><dt>Splore</dt><dd>With PICO-8 in <code>Bios/</code>, a clear blue Splore cart leads the shelf. Put it in and slotPlus steps aside for PICO-8, in Splore; press <kbd>Menu</kbd> to come back, and every game you played there is a cart on the shelf. <kbd>START</kbd> on the Splore cart picks Integer (3x) or Fill (the screen's height). Needs Wi-Fi</dd></div>
+        <div class="key"><dt>Delete a cart</dt><dd>Hold <kbd>X</kbd> on it for three seconds: it falls apart into pixels and leaves the card with its states. Its saved data stays</dd></div>
+      </dl>
+      <h3>Controls</h3>
+      <dl class="keys">
+        <div class="key"><dt><kbd>B</kbd> / <kbd>A</kbd></dt><dd>PICO-8's O and X</dd></div>
+        <div class="key"><dt><kbd>Start</kbd></dt><dd>PICO-8's pause menu</dd></div>
+        <div class="key"><dt><kbd>L1</kbd> / <kbd>R1</kbd></dt><dd>Fill the screen's height / back to 3x</dd></div>
+        <div class="key"><dt>Hold <kbd>X</kbd> / <kbd>Y</kbd></dt><dd>Turbo A / turbo B</dd></div>
+        <div class="key"><dt>While PICO-8 runs</dt><dd><kbd>Menu</kbd> goes back to the shelf; the volume keys, the lid and the power button work as in a game</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="panel reference credits" id="about" role="tabpanel" aria-labelledby="t-about" hidden>
+  <div class="wrap">
+    <h2>About</h2>
+    <p class="lede">slotPlus is a fork of <a href="https://slot-cfw.fyi">slot</a> by <a href="https://github.com/BrandonKowalski">Brandon Kowalski</a>. Everything that makes slot slot is his; slotPlus adds systems and a few extras on top.</p>
+
+    <h3>Design</h3>
+    <dl class="keys">
+      <div class="key"><dt>Skeuomorphic UI</dt><dd><a href="https://github.com/MarkusMaribu">Markus</a>, whose look the new carts follow</dd></div>
+      <div class="key"><dt>TG16, PCE and DS Lite bezels</dt><dd><a href="https://github.com/nelynes">nelynes</a></dd></div>
+      <div class="key"><dt>RG35XXSP bezel</dt><dd>"Perfect GBA SP" by <a href="https://github.com/mugwomp93/Knulli_Customization">mugwomp93</a>, from <a href="https://github.com/chrizzo-hb/knulli-bezels">knulli-bezels</a>, under CC BY-SA 4.0</dd></div>
+    </dl>
+
+    <h3>Emulation</h3>
+    <dl class="keys">
+      <div class="key"><dt>Game Boy Advance</dt><dd><a href="https://mgba.io">mGBA</a>, <a href="https://github.com/MagnominusGit/armGBA">armGBA</a> by MagnominusGit and <a href="https://github.com/libretro/gpsp">gpSP</a></dd></div>
+      <div class="key"><dt>Game Boy and Color</dt><dd><a href="https://mgba.io">mGBA</a> and <a href="https://github.com/MagnominusGit/armGBA">armGBA</a></dd></div>
+      <div class="key"><dt>WonderSwan</dt><dd><a href="https://github.com/libretro/beetle-wswan-libretro">Beetle WonderSwan</a>, from Mednafen's Cygne</dd></div>
+      <div class="key"><dt>Atari Lynx</dt><dd><a href="https://github.com/libretro/beetle-lynx-libretro">Beetle Lynx</a>, from Mednafen</dd></div>
+      <div class="key"><dt>Pokémon mini</dt><dd><a href="https://github.com/libretro/PokeMini">PokeMini</a> by JustBurn</dd></div>
+      <div class="key"><dt>Game Gear</dt><dd><a href="https://github.com/drhelius/Gearsystem">Gearsystem</a> by Ignacio Sanchez</dd></div>
+      <div class="key"><dt>NeoGeo Pocket</dt><dd><a href="https://github.com/libretro/beetle-ngp-libretro">Beetle NeoPop</a>, from Mednafen</dd></div>
+      <div class="key"><dt>TurboGrafx-16</dt><dd><a href="https://github.com/libretro/beetle-pce-fast-libretro">Beetle PCE Fast</a>, from Mednafen</dd></div>
+      <div class="key"><dt>PICO-8</dt><dd><a href="https://github.com/jtothebell/fake-08">fake-08</a> by jtothebell, with <a href="https://github.com/thwonp/plorpOS">plorpOS</a>'s patches and its way of handing off to PICO-8 itself, by thwonp</dd></div>
+      <div class="key"><dt>Nintendo DS</dt><dd><a href="https://github.com/beebono/DSperate">DSperate</a> by beebono, through <a href="https://github.com/thwonp/dsperate-lr">dsperate-lr</a> by thwonp</dd></div>
+      <div class="key"><dt>RetroAchievements</dt><dd><a href="https://github.com/RetroAchievements/rcheevos">rcheevos</a> by RetroAchievements, under MIT, ported from <a href="https://github.com/pvaibhav/slot">Prashant Vaibhav's fork of slot</a></dd></div>
+      <div class="key"><dt>Underlying OS</dt><dd><a href="https://github.com/pvaibhav/BaseOS">BaseOS</a> by <a href="https://github.com/pvaibhav">Prashant Vaibhav</a></dd></div>
+    </dl>
+    <p class="note">Every core's licence and the patches slotPlus makes are in <code>System/licenses/</code> in each download, and their source is in <code>slot-sources.tar</code> on each release.</p>
+
+    <h3>Screen</h3>
+    <dl class="keys">
+      <div class="key"><dt>Pixel transparency</dt><dd>The idea comes from Matt Akins' Pixel Transparency shader for RetroArch. slotPlus's version is written from scratch.</dd></div>
+      <div class="key"><dt>Panel mask</dt><dd>Derived from LCD3x, a public-domain shader by Gigaherz in the libretro shader collection</dd></div>
+      <div class="key"><dt>Dot shader</dt><dd>A port of Dot by Themaister, from the libretro shader collection</dd></div>
+      <div class="key"><dt>Simpletex shader</dt><dd>A port of simpletex_lcd by jdgleaver, from the libretro shader collection</dd></div>
+    </dl>
+
+    <h3>Type</h3>
+    <dl class="keys">
+      <div class="key"><dt>Typeface</dt><dd><a href="https://github.com/googlefonts/opensans">Open Sans</a>, with <a href="https://github.com/googlefonts/nunito">Nunito</a> and <a href="https://github.com/theleagueof/orbitron">Orbitron</a> for the Core and Ultra tabs, all under the SIL Open Font License</dd></div>
+      <div class="key"><dt>Symbols</dt><dd><a href="https://www.nerdfonts.com">Nerd Fonts</a> by Ryan L. McIntyre, under MIT</dd></div>
+    </dl>
+
+    <h3 id="disclosure">AI Disclosure</h3>
+    <div class="endnote-body">
+      <p>slot has its own AI disclosure, which you can <a href="https://slot-cfw.fyi/#disclosure">read here</a>.</p>
+      <p>slotPlus's additions, code, cart art, and the site were put together by <a href="https://github.com/nelynes">nelynes</a> and Claude, but always reviewed and tested before committing. Claude helped to troubleshoot bugs, and fill my knowledge gap of Rust.</p>
+    </div>
+
+    <p class="credits-fine">Game Boy and Nintendo DS are trademarks of Nintendo. WonderSwan is a trademark of Bandai. Lynx is a trademark of Atari. Game Gear is a trademark of Sega. NeoGeo Pocket is a trademark of SNK. TurboGrafx-16, PC Engine, TurboExpress and HuCard are trademarks of their respective owners. PICO-8 is made by Lexaloffle Games. slotPlus is not affiliated with any of them.</p>
+  </div>
+</section>
+
+<section class="panel endnote studio-soon" id="studio" role="tabpanel" aria-labelledby="t-studio" hidden>
+  <div class="wrap">
+    <h2>Studio<span class="plus" aria-hidden="true">+</span></h2>
+    <p>Labels for every system on your card, all eight of them, previewed on the exact cart slotPlus draws. Pick your SD card and it finds your games, gives each a logo on a colour taken from its box art, and lets you change the art and the shell before writing the labels straight back.</p>
+    <p>Every game looks in slotPlus's own art set first, which fills in each day from ScreenScraper with labels and logos for the WonderSwan, Atari Lynx, Game Gear, NeoGeo Pocket and TurboGrafx-16. After that the Game Boys try slot's art set, every system tries libretro's logos, and a game with no art anywhere gets its title screen. Any cart can take your own logo or label.</p>
+    <p class="actions"><a class="btn" href="https://nelynes.github.io/slotPlus-studio/" target="_blank" rel="noopener">Open Cart Studio<span class="plus-inline">+</span></a></p>
+  </div>
+</section>
+
+</main>
+
+<script src="app.js" defer></script>
+</body>
+</html>

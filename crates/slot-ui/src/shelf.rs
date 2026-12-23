@@ -1,8 +1,11 @@
 use slot_gfx::{Canvas, Draw, TexId, OUT_H, OUT_W};
 use slot_store::{Cart, Platform};
 
+use crate::bitmaps::Mould;
 use crate::board::{board_in, Placed};
-use crate::cart::{cart_box, label_colour, label_rect, label_text, shelf_shape, CART_H, CART_W};
+use crate::cart::{
+    cart_box, label_colour, label_text, mould_label_rect, shelf_shape, CART_H, CART_W,
+};
 use crate::hud::Millis;
 use crate::silhouette::GbShell;
 use crate::slot_chrome::{draw_empty_slot, MOUTH_H};
@@ -37,11 +40,13 @@ pub fn foot_y(canvas: Canvas, h: f32) -> f32 {
 }
 
 pub fn box_size(platform: Platform) -> (u32, u32) {
-    match platform {
+    match platform.hardware() {
         Platform::Gba | Platform::Gbav => (318, 282),
         #[cfg(feature = "nds")]
         Platform::Nds => (318, 282),
         Platform::Gb | Platform::Gbc => (312, 277),
+        // slotPlus's systems come without a box: the cart's own size.
+        other => crate::cart::cart_box(other),
     }
 }
 
@@ -55,6 +60,7 @@ pub const REPEAT_DELAY_MS: Millis = 400;
 pub const HEART_SCALE: u32 = 2;
 pub const HEART_INK: [u8; 3] = [0xe8, 0x3a, 0x3f];
 const HEART_INSET: f32 = 5.0;
+const DAISY_INSET: f32 = 4.0;
 const REPEAT_MS: [Millis; 4] = [110, 85, 65, 50];
 
 pub fn repeat_gap(fired: usize) -> Millis {
@@ -68,18 +74,25 @@ pub struct Shelf {
     faces: Vec<Option<TexId>>,
     wrapped: Vec<Option<TexId>>,
     interiors: Vec<Option<TexId>>,
-    shadow: Option<TexId>,
-    gb_shadow: Option<TexId>,
-    gbc_shadow: Option<TexId>,
-    backing: Option<TexId>,
-    gb_backing: Option<TexId>,
-    gbc_backing: Option<TexId>,
+    /// slotPlus: each mould's shadow and the board its clear carts are drawn over, by
+    /// `Mould::index`.
+    shadows: [Option<TexId>; Mould::ALL.len()],
+    backings: [Option<TexId>; Mould::ALL.len()],
     hearted: Vec<bool>,
     heart: Option<(TexId, f32, f32)>,
+    /// slotPlus: the PokeDaisy sticker, and whether this shelf puts it on the PokeDaisy
+    /// shelf's carts (Recents, Favorites, collections and All Games do, where those carts mix
+    /// with the rest).
+    daisy: Option<(TexId, f32, f32)>,
+    marks_daisies: bool,
     ride: f32,
     vel: f32,
     held: Option<(i32, Millis, usize)>,
     lead: f32,
+    /// slotPlus 3.4: a row with ends, as Recents is while the cart switcher shows it: no
+    /// cart before the first or after this one, and left and right stop there instead of
+    /// going round.
+    linear: Option<usize>,
 }
 
 impl Shelf {
@@ -90,19 +103,70 @@ impl Shelf {
             interiors: vec![None; carts.len()],
             hearted: vec![false; carts.len()],
             heart: None,
+            daisy: None,
+            marks_daisies: false,
             carts,
             index: 0,
             scroll: 0.0,
-            shadow: None,
-            gb_shadow: None,
-            gbc_shadow: None,
-            backing: None,
-            gb_backing: None,
-            gbc_backing: None,
+            shadows: [None; Mould::ALL.len()],
+            backings: [None; Mould::ALL.len()],
             ride: 0.0,
             vel: 0.0,
             held: None,
             lead: 0.0,
+            linear: None,
+        }
+    }
+
+    /// slotPlus 3.4: see `linear`; None goes round again.
+    pub fn set_linear(&mut self, last: Option<usize>) {
+        self.linear = last;
+    }
+
+    /// slotPlus 3.4: move to cart `i` by sliding there, as left and right do, rather than
+    /// jumping as `select` does.
+    pub fn glide_to(&mut self, i: usize) {
+        if i < self.carts.len() {
+            self.ride += i as f32 - self.index as f32;
+            self.index = i;
+        }
+    }
+
+    /// slotPlus 3.4: put the row at `pos` carts along, between carts if it's between, with
+    /// the nearest cart in front: Pick for Me's reel, which moves faster than the shelf's own
+    /// easing can follow. `pos` counts on from cart 0 past the end and round again.
+    pub fn set_reel(&mut self, pos: f32) {
+        let n = self.carts.len();
+        if n == 0 {
+            return;
+        }
+        self.index = (pos.round().rem_euclid(n as f32) as usize).min(n - 1);
+        self.ride = pos;
+        self.scroll = pos - self.lead;
+        self.vel = 0.0;
+    }
+
+    /// slotPlus 3.4: a clear cart's back plastic, for a row that shows another's carts.
+    pub fn interior(&self, i: usize) -> Option<TexId> {
+        self.interiors.get(i).copied().flatten()
+    }
+
+    /// slotPlus: the cart's mould, from the header index like `shell`, so the shelf never
+    /// reads a ROM.
+    fn mould(&self, i: usize) -> Mould {
+        let Some(cart) = self.carts.get(i) else {
+            return Mould::Gba;
+        };
+        match cart.platform.hardware() {
+            Platform::Gb | Platform::Gbc | Platform::Gba | Platform::Gbav => {
+                match shelf_shape(cart).0 {
+                    None => Mould::Gba,
+                    Some(GbShell::Notched) => Mould::Notched,
+                    Some(GbShell::Rounded) => Mould::Rounded,
+                }
+            }
+            // slotPlus's systems: one mould each.
+            other => crate::cart::mould_for(other),
         }
     }
 
@@ -149,13 +213,10 @@ impl Shelf {
 
     pub fn empty_like(&self) -> Shelf {
         Shelf {
-            shadow: self.shadow,
-            gb_shadow: self.gb_shadow,
-            gbc_shadow: self.gbc_shadow,
-            backing: self.backing,
-            gb_backing: self.gb_backing,
-            gbc_backing: self.gbc_backing,
+            shadows: self.shadows,
+            backings: self.backings,
             heart: self.heart,
+            daisy: self.daisy,
             ..Shelf::new(Vec::new())
         }
     }
@@ -203,29 +264,46 @@ impl Shelf {
         self.heart = Some((face, w as f32, h as f32));
     }
 
+    pub fn set_daisy(&mut self, face: TexId, w: u32, h: u32) {
+        self.daisy = Some((face, w as f32, h as f32));
+    }
+
+    /// slotPlus: whether the PokeDaisy shelf's carts wear the PokeDaisy sticker here.
+    pub fn mark_daisies(&mut self, on: bool) {
+        self.marks_daisies = on;
+    }
+
     pub fn mark_hearted(&mut self, hearted: impl Fn(&Cart) -> bool) {
         self.hearted = self.carts.iter().map(hearted).collect();
     }
 
+    pub fn set_mould_shadow(&mut self, mould: Mould, face: TexId) {
+        self.shadows[mould.index()] = Some(face);
+    }
+
+    pub fn set_mould_backing(&mut self, mould: Mould, face: TexId) {
+        self.backings[mould.index()] = Some(face);
+    }
+
     pub fn set_shadow(&mut self, face: TexId) {
-        self.shadow = Some(face);
+        self.set_mould_shadow(Mould::Gba, face);
     }
 
     pub fn set_gb_shadow(&mut self, shell: GbShell, face: TexId) {
         match shell {
-            GbShell::Notched => self.gb_shadow = Some(face),
-            GbShell::Rounded => self.gbc_shadow = Some(face),
+            GbShell::Notched => self.set_mould_shadow(Mould::Notched, face),
+            GbShell::Rounded => self.set_mould_shadow(Mould::Rounded, face),
         }
     }
 
     pub fn set_backing(&mut self, face: TexId) {
-        self.backing = Some(face);
+        self.set_mould_backing(Mould::Gba, face);
     }
 
     pub fn set_gb_backing(&mut self, shell: GbShell, face: TexId) {
         match shell {
-            GbShell::Notched => self.gb_backing = Some(face),
-            GbShell::Rounded => self.gbc_backing = Some(face),
+            GbShell::Notched => self.set_mould_backing(Mould::Notched, face),
+            GbShell::Rounded => self.set_mould_backing(Mould::Rounded, face),
         }
     }
 
@@ -294,11 +372,7 @@ impl Shelf {
         if !self.clear(i) || self.face(i).is_none() {
             return [None, None];
         }
-        let board = match self.shell(i) {
-            None => self.backing,
-            Some(GbShell::Notched) => self.gb_backing,
-            Some(GbShell::Rounded) => self.gbc_backing,
-        };
+        let board = self.backings[self.mould(i).index()];
         [self.interiors.get(i).copied().flatten(), board]
     }
 
@@ -325,11 +399,11 @@ impl Shelf {
 
     fn start_of_letter(&self, from: usize) -> usize {
         let n = self.carts.len();
-        let letter = slot_store::initial(&self.carts[from].stem);
+        let letter = slot_store::initial(&slot_store::sort_name(&self.carts[from]));
         let mut at = from;
         for _ in 0..n {
             let before = (at as i32 - 1).rem_euclid(n as i32) as usize;
-            if slot_store::initial(&self.carts[before].stem) != letter {
+            if slot_store::initial(&slot_store::sort_name(&self.carts[before])) != letter {
                 break;
             }
             at = before;
@@ -343,11 +417,11 @@ impl Shelf {
             return;
         }
         let wrap = |i: i32| i.rem_euclid(n as i32) as usize;
-        let here = slot_store::initial(&self.carts[self.index].stem);
+        let here = slot_store::initial(&slot_store::sort_name(&self.carts[self.index]));
         if self
             .carts
             .iter()
-            .all(|c| slot_store::initial(&c.stem) == here)
+            .all(|c| slot_store::initial(&slot_store::sort_name(c)) == here)
         {
             return;
         }
@@ -356,7 +430,7 @@ impl Shelf {
                 let mut at = self.index;
                 for _ in 0..n {
                     at = wrap(at as i32 + 1);
-                    if slot_store::initial(&self.carts[at].stem) != here {
+                    if slot_store::initial(&slot_store::sort_name(&self.carts[at])) != here {
                         break;
                     }
                 }
@@ -428,6 +502,13 @@ impl Shelf {
         if n < 2 {
             return;
         }
+        if let Some(last) = self.linear {
+            let last = last.min(n - 1) as i32;
+            let to = (self.index as i32 + by).clamp(0, last) as usize;
+            self.ride += to as f32 - self.index as f32;
+            self.index = to;
+            return;
+        }
         self.index = (self.index as i32 + by).rem_euclid(n as i32) as usize;
         self.ride += by as f32;
     }
@@ -455,6 +536,10 @@ impl Shelf {
         if n == 0 {
             return None;
         }
+        if let Some(last) = self.linear {
+            let at = self.index as i32 + off;
+            return (0..n.min(last as i32 + 1)).contains(&at).then_some(at as usize);
+        }
         if n == 1 {
             return (off == 0).then_some(self.index);
         }
@@ -472,7 +557,7 @@ impl Shelf {
     }
 
     fn slot_width(&self, slot: i32) -> (f32, bool) {
-        match self.cart_at_offset(slot).map(|i| self.carts[i].platform) {
+        match self.cart_at_offset(slot).map(|i| self.carts[i].platform.hardware()) {
             Some(Platform::Gba | Platform::Gbav) | None => (CART_W as f32, true),
             Some(p) => (cart_box(p).0 as f32, false),
         }
@@ -524,12 +609,8 @@ impl Shelf {
     fn layers(&self, i: usize, rect: [f32; 4], alpha: f32, out: &mut Vec<Draw>) {
         let [x, y, w, h] = rect;
         if self.clear(i) && self.face(i).is_some() {
-            let board = match self.shell(i) {
-                None => self.backing,
-                Some(GbShell::Notched) => self.gb_backing,
-                Some(GbShell::Rounded) => self.gbc_backing,
-            };
-            let gba = self.shell(i).is_none();
+            let board = self.backings[self.mould(i).index()];
+            let gba = self.mould(i) == Mould::Gba;
             // A GBA cart's board and back shell fill the cart's box, exactly where the
             // picker lifts them from; a Game Boy pak's backing fills its box.
             let Placed {
@@ -608,7 +689,7 @@ impl Shelf {
         shift: &dyn Fn(usize) -> (f32, f32, f32),
         out: &mut Vec<Draw>,
     ) {
-        self.row(canvas, hidden, 0.0, 0.0, 0.0, dim, turn, shift, out);
+        self.row(canvas, hidden, 0.0, 0.0, 0.0, dim, turn, shift, &|_| 1.0, out);
     }
 
     pub fn draw_row_parted(
@@ -629,6 +710,7 @@ impl Shelf {
             1.0,
             &|_| 0.0,
             &|_| still,
+            &|_| 1.0,
             out,
         );
     }
@@ -651,8 +733,45 @@ impl Shelf {
             dim,
             &|_| 0.0,
             &|_| (0.0, 0.0, 1.0),
+            &|_| 1.0,
             out,
         );
+    }
+
+    /// slotPlus 3.4: the row with the chosen cart faded by `alpha` (the cart switcher's
+    /// resume picture takes its place).
+    pub fn draw_row_fading_chosen(
+        &self,
+        canvas: Canvas,
+        hidden: Option<&str>,
+        alpha: f32,
+        out: &mut Vec<Draw>,
+    ) {
+        let chosen = self.index;
+        self.row(
+            canvas,
+            hidden,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            &|_| 0.0,
+            &|_| (0.0, 0.0, 1.0),
+            &|i| if i == chosen { alpha } else { 1.0 },
+            out,
+        );
+    }
+
+    /// slotPlus 3.4: where the chosen cart sits once the row is still: x, y, w, h.
+    pub fn chosen_rect(&self, canvas: Canvas) -> Option<[f32; 4]> {
+        let cart = self.carts.get(self.index)?;
+        let offset = self.placed() - self.scroll;
+        let scale = shrink(offset);
+        let (cw, ch) = cart_box(cart.platform);
+        let (w, h) = (cw as f32 * scale, ch as f32 * scale);
+        let x = self.centre(canvas, 0) - w / 2.0;
+        let y = foot_y(canvas, ch as f32) - h;
+        Some([x, y, w, h])
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -666,6 +785,7 @@ impl Shelf {
         dim: f32,
         turn: &dyn Fn(usize) -> f32,
         shift: &dyn Fn(usize) -> (f32, f32, f32),
+        fade: &dyn Fn(usize) -> f32,
         out: &mut Vec<Draw>,
     ) {
         let recede = recede.clamp(0.0, 1.0);
@@ -687,7 +807,7 @@ impl Shelf {
             let offset = target + slot as f32 + dx - self.scroll;
             let t = offset.abs().min(1.0);
             let scale = shrink(offset) * grow;
-            let mut alpha = (1.0 + (SIDE_ALPHA - 1.0) * t) * (1.0 - recede);
+            let mut alpha = (1.0 + (SIDE_ALPHA - 1.0) * t) * (1.0 - recede) * fade(i);
             let (cw, ch) = cart_box(cart.platform);
             let (w, h) = (cw as f32 * scale, ch as f32 * scale);
             let away = offset.signum() * (1.0 + offset.abs());
@@ -722,12 +842,12 @@ impl Shelf {
                 turn_about(&mut out[start..], centre, deg);
                 continue;
             }
-            if alpha < 1.0 && !is_ds(cart.platform) {
-                let backing = match self.shell(i) {
-                    None => self.shadow,
-                    Some(GbShell::Notched) => self.gb_shadow,
-                    Some(GbShell::Rounded) => self.gbc_shadow,
-                };
+            // slotPlus 3.4: "Add Game to PokeDaisy" is only an outline: nothing behind it.
+            if alpha < 1.0
+                && !is_ds(cart.platform)
+                && !slot_store::pokedaisy_add::is_add_cart(cart)
+            {
+                let backing = self.shadows[self.mould(i).index()];
                 if let Some(tex) = backing {
                     out.push(Draw::Tex {
                         x,
@@ -741,10 +861,23 @@ impl Shelf {
             }
             self.layers(i, [x, y, w, h], alpha * dim, out);
             if let (Some(true), Some((tex, sw, sh))) = (self.hearted.get(i), self.heart) {
-                let (lx, ly, lw, _) = label_rect(self.shell(i));
+                let (lx, ly, lw, _) = mould_label_rect(self.mould(i));
                 out.push(Draw::Tex {
                     x: (x + (lx + lw) * w - sw - HEART_INSET).round(),
                     y: (y + ly * h + HEART_INSET).round(),
+                    w: sw,
+                    h: sh,
+                    tex,
+                    alpha: alpha * dim,
+                });
+            }
+            if let (true, true, Some((tex, sw, sh))) =
+                (self.marks_daisies, cart.platform.is_pokedaisy(), self.daisy)
+            {
+                let (lx, ly, _, _) = mould_label_rect(self.mould(i));
+                out.push(Draw::Tex {
+                    x: (x + lx * w + DAISY_INSET).round(),
+                    y: (y + ly * h + DAISY_INSET).round(),
                     w: sw,
                     h: sh,
                     tex,
@@ -817,7 +950,7 @@ fn recede_alpha(face_alpha: f32) -> f32 {
 fn is_ds(platform: slot_store::Platform) -> bool {
     #[cfg(feature = "nds")]
     {
-        platform == slot_store::Platform::Nds
+        platform.hardware() == slot_store::Platform::Nds
     }
     #[cfg(not(feature = "nds"))]
     {

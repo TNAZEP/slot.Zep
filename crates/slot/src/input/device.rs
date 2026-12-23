@@ -17,12 +17,15 @@ const PSY: &str = "/sys/class/power_supply";
 const LID_POLL_MS: Millis = 150;
 
 pub struct DeviceInput {
+    held: Vec<Btn>,
     pending: Arc<Mutex<Vec<RawEvent>>>,
     stick: Arc<AtomicBool>,
     hall: Option<PathBuf>,
     lid_shut: Option<bool>,
     next_lid_poll: Millis,
     touch: Option<super::touch::Touch>,
+    /// slotPlus: wired controllers on the USB-C port.
+    usb_pads: super::usb_pad::Watcher,
 }
 
 impl DeviceInput {
@@ -46,7 +49,13 @@ impl DeviceInput {
     fn open_traced(keymap: Keymap, dev: &Path, sys: &Path, trace: Option<Arc<Trace>>) -> Self {
         let pending: Arc<Mutex<Vec<RawEvent>>> = Arc::new(Mutex::new(Vec::new()));
         let stick = Arc::new(AtomicBool::new(false));
+        let mut held = Vec::new();
         for node in keymap.pick_devices(dev, sys) {
+            for b in keymap.held_keys(&node) {
+                if !held.contains(&b) {
+                    held.push(b);
+                }
+            }
             eprintln!(
                 "slot: input {} ({})",
                 node.display(),
@@ -64,7 +73,9 @@ impl DeviceInput {
                 eprintln!("slot: input {name}: {e}");
             }
         }
+        let usb_pads = super::usb_pad::Watcher::start(dev, sys, pending.clone());
         DeviceInput {
+            held,
             pending,
             stick,
             hall: find_hall(Path::new(PSY)),
@@ -73,7 +84,22 @@ impl DeviceInput {
             touch: (keymap == Keymap::DsOs)
                 .then(|| super::touch::open(dev, sys))
                 .flatten(),
+            usb_pads,
         }
+    }
+
+    pub fn held_at_open(&self) -> &[Btn] {
+        &self.held
+    }
+
+    /// slotPlus: swap wired controllers' A/B and X/Y; the built-in buttons never are.
+    pub fn set_pad_swap(&self, on: bool) {
+        self.usb_pads.set_swap(on);
+    }
+
+    /// slotPlus: controllers plugged in or pulled since last asked.
+    pub fn take_pad_notices(&self) -> Vec<super::usb_pad::PadNotice> {
+        self.usb_pads.take_notices()
     }
 
     pub fn touch(&self) -> Option<(u8, u8)> {
@@ -234,6 +260,16 @@ impl InputSource for DeviceInput {
             }
         }
         out
+    }
+}
+
+/// slotPlus 3.3: the lid's hall sensor, for `slot --pico8-guard` too: true when shut.
+pub fn read_hall() -> Option<bool> {
+    let raw = std::fs::read_to_string(find_hall(Path::new(PSY))?).ok()?;
+    match raw.trim() {
+        "0" => Some(true),
+        "1" => Some(false),
+        _ => None,
     }
 }
 

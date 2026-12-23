@@ -10,7 +10,7 @@ use super::{Body, Reply, Request};
 const RESOURCES: [(&str, &str); 7] = [
     ("roms", "Games"),
     ("art", "Labels"),
-    ("overlays", "Overlays"),
+    ("overlays", "Bezels"),
     ("saves", "Saves"),
     ("bios", "BIOS"),
     ("wallpapers", "Wallpapers"),
@@ -36,20 +36,8 @@ struct Target {
     same_top: bool,
 }
 
-const FLAT_OVERLAYS: [&str; 3] = ["GBA", "GB", "GBC"];
-
 pub fn resource(root: &Path, req: Request) -> Reply {
     let name = req.path[1].clone();
-    if name == "overlays" {
-        if let Some(tag) = req
-            .path
-            .get(2)
-            .filter(|t| FLAT_OVERLAYS.contains(&t.as_str()))
-        {
-            let file = format!("{tag}.png");
-            return flat_overlay(root, req, &file);
-        }
-    }
     let folder = folder(&name).unwrap_or_default().to_string();
     let sub: Vec<String> = req.path[2..].to_vec();
     let display = std::iter::once(folder.clone())
@@ -66,32 +54,6 @@ pub fn resource(root: &Path, req: Request) -> Reply {
             same_top: true,
         },
     )
-}
-
-fn flat_overlay(root: &Path, mut req: Request, file: &str) -> Reply {
-    let dir = root.join("Overlays");
-    let path = dir.join(file);
-    let named = match req.path.get(3) {
-        None => None,
-        Some(n) if n == file && req.path.len() == 4 => Some(()),
-        Some(_) => return Reply::error(404, "not found"),
-    };
-    match (req.method.as_str(), named) {
-        ("GET" | "HEAD", None) => {
-            let entries: Vec<_> = fs::metadata(&path)
-                .ok()
-                .filter(|m| m.is_file())
-                .map(|m| json!({ "name": file, "type": "file", "size": m.len() }))
-                .into_iter()
-                .collect();
-            Reply::json(json!({ "path": format!("Overlays/{file}"), "entries": entries }))
-        }
-        ("GET" | "HEAD", Some(())) if path.is_file() => Reply::file(path),
-        ("GET" | "HEAD", Some(())) => Reply::error(404, "not found"),
-        ("DELETE", Some(())) => delete(&path),
-        ("POST", None) => post_as(&mut req, root, &["Overlays".to_string()], Some(file)),
-        _ => Reply::error(405, "method not allowed"),
-    }
 }
 
 pub fn fs(root: &Path, req: Request) -> Reply {
@@ -419,10 +381,6 @@ pub(super) fn same_inode(a: &Path, b: &Path) -> bool {
 }
 
 fn post(req: &mut Request, root: &Path, dir: &[String]) -> Reply {
-    post_as(req, root, dir, None)
-}
-
-fn post_as(req: &mut Request, root: &Path, dir: &[String], save_as: Option<&str>) -> Reply {
     let ctype = req.headers.get("content-type").cloned().unwrap_or_default();
     if req
         .headers
@@ -434,7 +392,7 @@ fn post_as(req: &mut Request, root: &Path, dir: &[String], save_as: Option<&str>
     let Some(boundary) = boundary(&ctype) else {
         return Reply::error(400, "multipart upload required");
     };
-    let result = upload(root, dir, &mut req.body, &boundary, save_as);
+    let result = upload(root, dir, &mut req.body, &boundary);
     match result {
         Ok(names) if names.is_empty() => Reply::error(400, "no file in upload"),
         Ok(names) => Reply::json(json!({ "ok": true, "files": names })),
@@ -546,7 +504,6 @@ fn upload(
     dir: &[String],
     body: &mut Body,
     boundary: &str,
-    save_as: Option<&str>,
 ) -> Result<Vec<String>, Failure> {
     let delim = format!("\r\n--{boundary}").into_bytes();
     let mut parts = Parts {
@@ -575,7 +532,6 @@ fn upload(
             parts.until(&delim, None)?;
             continue;
         };
-        let name = save_as.map_or(name, str::to_string);
         card_name(&name).map_err(Failure::Refused)?;
         let mut segs = dir.to_vec();
         segs.push(name.clone());

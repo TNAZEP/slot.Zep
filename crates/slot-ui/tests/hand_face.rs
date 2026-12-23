@@ -31,6 +31,7 @@ fn cart(platform: Platform, stem: &str, colour: [u8; 3]) -> Cart {
             outline: Outline::Auto,
             colour,
             finish: ShellFinish::Solid,
+            back: None,
         }),
         title: stem.to_uppercase(),
         tags: Vec::new(),
@@ -185,6 +186,7 @@ fn ink_is_opaque_on_a_clear_shell() {
         outline: Outline::Auto,
         colour: [90, 160, 220],
         finish: ShellFinish::Clear,
+        back: None,
     });
     let face = cart_face_with(&c, None);
     let reveal = slot_ui::hand_reveal(&c, 4).expect("handwriting");

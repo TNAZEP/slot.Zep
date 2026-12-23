@@ -549,3 +549,106 @@ fn a_pending_shot_is_dropped_on_doze() {
     a.apply(Action::PowerTap);
     assert!(!a.shot_requested(), "the shot would fire on waking");
 }
+
+#[test]
+fn x_on_a_shot_prints_it_and_keeps_the_print_beside_it() {
+    let (d, mut a) = shots(1);
+    let shot = ShotDir::new(d.path(), Platform::Gba, "Emerald")
+        .list()
+        .unwrap()
+        .remove(0);
+    open_viewer(&mut a);
+    press(&mut a, slot_input::Btn::Select);
+    assert!(
+        a.set_print().is_none(),
+        "the grid's SELECT still picks shots"
+    );
+    press(&mut a, slot_input::Btn::Select);
+    press(&mut a, slot_input::Btn::A);
+    assert_eq!(mode(&a), Some(slot_ui::ShotMode::Full));
+    press(&mut a, slot_input::Btn::Select);
+    assert!(a.set_print().is_none(), "SELECT no longer prints");
+    press(&mut a, slot_input::Btn::X);
+    assert!(a.set_print().is_some(), "X prints the shot");
+    let kept = shot
+        .path
+        .with_file_name(format!("{} Print.png", shot.stamp));
+    for _ in 0..200 {
+        if kept.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(kept.exists(), "the print is kept beside the shot");
+    let listed = ShotDir::new(d.path(), Platform::Gba, "Emerald")
+        .list()
+        .unwrap();
+    assert_eq!(
+        listed,
+        vec![shot.clone(), shot.print()],
+        "listed right after it"
+    );
+    assert!(listed[1].is_print() && listed[1].path == kept);
+    press(&mut a, slot_input::Btn::B);
+    assert_eq!(
+        mode(&a),
+        Some(slot_ui::ShotMode::Full),
+        "B puts the print away first"
+    );
+    for _ in 0..400 {
+        if a.set_print().is_none() {
+            break;
+        }
+        a.tick_ms(a.now() + 50);
+    }
+    assert!(a.set_print().is_none());
+    press(&mut a, slot_input::Btn::Right);
+    assert_eq!(
+        a.shot_viewer()
+            .and_then(|v| v.selected())
+            .map(|e| e.path.clone()),
+        Some(kept),
+        "the print is in the viewer at once, right after the shot"
+    );
+    press(&mut a, slot_input::Btn::X);
+    assert!(a.set_print().is_none(), "a print isn't printed again");
+}
+
+/// slotPlus 3.4: MENU + R2 on the shelf asks for a picture of the whole screen, drawn last
+/// (after the menus), and it lands in `Screenshots/Slot/`, not with a game's shots.
+#[test]
+fn menu_r2_takes_the_whole_screen_into_screenshots_slot() {
+    use slot::screen::Screen;
+    use slot::session::Session;
+    use slot_gfx::Draw;
+    use slot_input::{Btn, RawEvent};
+    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
+    let mut s = Session::boot(d.path().to_path_buf());
+    s.feed([RawEvent::Down(Btn::Menu)], 100);
+    s.feed([RawEvent::Down(Btn::R2)], 150);
+    s.feed([RawEvent::Up(Btn::R2)], 200);
+    s.feed([RawEvent::Up(Btn::Menu)], 250);
+    assert!(
+        s.app().in_game_menu().is_none() && s.app().quick_menu().is_none(),
+        "letting go of MENU after the chord opened Settings"
+    );
+    let mut draws = Vec::new();
+    s.app().draw_screen(Screen::Top, &mut draws);
+    assert!(
+        matches!(draws.last(), Some(Draw::Capture)),
+        "the capture isn't the last thing drawn"
+    );
+    let a = s.app_mut();
+    a.shot_taken(4, 2, vec![0x80; 4 * 2 * 4]);
+    a.flush_shots();
+    let dir = d.path().join("Screenshots/Slot");
+    let files: Vec<_> = std::fs::read_dir(&dir).expect("Screenshots/Slot").collect();
+    assert_eq!(files.len(), 1);
+    let path = files[0].as_ref().unwrap().path();
+    assert_eq!(decoded(&path), (4, 2, png::ColorType::Rgb));
+    let mut draws = Vec::new();
+    s.app().draw_screen(Screen::Top, &mut draws);
+    assert!(!draws.iter().any(|d| matches!(d, Draw::Capture)), "a second picture");
+    let shots = ShotDir::new(d.path(), Platform::Gba, "Emerald").list().unwrap_or_default();
+    assert!(shots.is_empty(), "it went with the game's shots");
+}

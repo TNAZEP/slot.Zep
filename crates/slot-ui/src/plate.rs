@@ -46,7 +46,7 @@ pub fn hint_row(legend: &[(&'static str, &'static str)]) -> Vec<Hint> {
         .iter()
         .map(|(key, label)| Hint {
             key,
-            label: label.to_string(),
+            label: crate::lang::t(label).to_string(),
         })
         .collect()
 }
@@ -64,7 +64,9 @@ pub fn cap_width(key: &str) -> u32 {
     CAP.max(ink.ceil() as u32 + 2 * CAP_PAD)
 }
 
+/// A hint's label is put in the chosen language here (a translated one stays as it is).
 pub fn hint_width(key: &str, label: &str) -> u32 {
+    let label = crate::lang::t(label);
     cap_width(key) + CAP_GAP + band_width(label) + EDGE
 }
 
@@ -73,6 +75,7 @@ pub fn hint_face(key: &str, label: &str) -> UndoFace {
 }
 
 pub fn hint_coloured(key: &str, label: &str, ink: [u8; 3]) -> UndoFace {
+    let label = crate::lang::t(label);
     let w = hint_width(key, label);
     let mut rgba = vec![0u8; (w * HINT_H * 4) as usize];
 
@@ -90,14 +93,7 @@ pub fn hint_coloured(key: &str, label: &str, ink: [u8; 3]) -> UndoFace {
     let text_w = band_width(label);
     let mut band = vec![0u8; (text_w * HINT_H * 4) as usize];
     if let Some(font) = text::label_font() {
-        let layout = text::fit(
-            font,
-            crate::i18n::tr(label),
-            text_w as f32,
-            1,
-            LABEL_PX,
-            LABEL_MIN_PX,
-        );
+        let layout = text::fit(font, label, text_w as f32, 1, LABEL_PX, LABEL_MIN_PX);
         text::draw_centred(&mut band, text_w, HINT_H, &layout, ink);
     }
     blit(&mut rgba, w, &band, text_w, HINT_H, cap_w + CAP_GAP, 0);
@@ -106,7 +102,7 @@ pub fn hint_coloured(key: &str, label: &str, ink: [u8; 3]) -> UndoFace {
 }
 
 pub fn word_width(text: &str) -> u32 {
-    capped_width(crate::i18n::tr(text), WORD_MAX_W)
+    capped_width(text, WORD_MAX_W)
 }
 
 pub fn word_face(text: &str) -> UndoFace {
@@ -115,7 +111,6 @@ pub fn word_face(text: &str) -> UndoFace {
 
 pub fn word_ink(text: &str, ink: [u8; 3]) -> UndoFace {
     let w = word_width(text);
-    let text = crate::i18n::tr(text);
     let mut rgba = vec![0u8; (w * HINT_H * 4) as usize];
     if let Some(font) = text::label_font() {
         let layout = text::fit(font, text, w as f32, 1, LABEL_PX, LABEL_MIN_PX);
@@ -146,7 +141,7 @@ pub fn hint_quad(x: f32, y: f32, w: f32, face: Option<TexId>) -> Draw {
 }
 
 fn band_width(label: &str) -> u32 {
-    capped_width(crate::i18n::tr(label), LABEL_MAX_W)
+    capped_width(label, LABEL_MAX_W)
 }
 
 fn capped_width(label: &str, max_w: f32) -> u32 {
@@ -244,14 +239,7 @@ pub fn arrows_hint_coloured(label: &str, ink: [u8; 3]) -> UndoFace {
     let text_w = band_width(label);
     let mut band = vec![0u8; (text_w * HINT_H * 4) as usize];
     if let Some(font) = text::label_font() {
-        let layout = text::fit(
-            font,
-            crate::i18n::tr(label),
-            text_w as f32,
-            1,
-            LABEL_PX,
-            LABEL_MIN_PX,
-        );
+        let layout = text::fit(font, label, text_w as f32, 1, LABEL_PX, LABEL_MIN_PX);
         text::draw_centred(&mut band, text_w, HINT_H, &layout, ink);
     }
     blit(
@@ -298,10 +286,11 @@ const PAD_GLYPH: char = '\u{f047}';
 const TICK_GLYPH: char = '\u{f00c}';
 
 pub fn pad_hint_width(label: &str) -> u32 {
-    CAP + CAP_GAP + band_width(label) + EDGE
+    CAP + CAP_GAP + band_width(crate::lang::t(label)) + EDGE
 }
 
 pub fn pad_hint_face(label: &str) -> UndoFace {
+    let label = crate::lang::t(label);
     let w = pad_hint_width(label);
     let mut rgba = vec![0u8; (w * HINT_H * 4) as usize];
     blit(
@@ -316,14 +305,7 @@ pub fn pad_hint_face(label: &str) -> UndoFace {
     let text_w = band_width(label);
     let mut band = vec![0u8; (text_w * HINT_H * 4) as usize];
     if let Some(font) = text::label_font() {
-        let layout = text::fit(
-            font,
-            crate::i18n::tr(label),
-            text_w as f32,
-            1,
-            LABEL_PX,
-            LABEL_MIN_PX,
-        );
+        let layout = text::fit(font, label, text_w as f32, 1, LABEL_PX, LABEL_MIN_PX);
         text::draw_centred(&mut band, text_w, HINT_H, &layout, INK);
     }
     blit(&mut rgba, w, &band, text_w, HINT_H, CAP + CAP_GAP, 0);

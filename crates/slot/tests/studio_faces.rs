@@ -21,6 +21,7 @@ fn red() -> Option<ShellChoice> {
         outline: Outline::Auto,
         colour: [0xc0, 0x10, 0x10],
         finish: ShellFinish::Solid,
+        back: None,
     })
 }
 

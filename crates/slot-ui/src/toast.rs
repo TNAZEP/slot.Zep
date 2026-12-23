@@ -28,6 +28,7 @@ pub enum Toast {
     ShaderDot,
     ShaderSimpletex,
     ShaderShimmerless,
+    ShaderTransparent,
     CardUnwritable,
     CardRepair,
     CardRepairCharge,
@@ -35,16 +36,47 @@ pub enum Toast {
     CardRepairFailed,
     Forgotten,
     Collection,
+    KidUnlocked,
+    KidTimeLow,
+    KidTimeUp,
+    /// slotPlus 3.4: Kid Mode's bedtime is near, and here.
+    KidBedtimeSoon,
+    KidBedtime,
     TintOff,
     TintLow,
     TintMedium,
     TintHigh,
+    /// slotPlus: Clean All Carts is done.
+    CartsCleaned,
+    /// slotPlus: Print Last Month with nothing played last month.
+    NothingLastMonth,
+    /// slotPlus: a wired controller plugged into the USB-C port, or pulled out.
+    PadConnected,
+    PadUnplugged,
+    /// slotPlus 3.4: an update never started, and the version before it was put back.
+    UpdateRolledBack,
+    /// slotPlus 3.4: the shelf's daily look found a newer version.
+    UpdateAvailable,
+    /// slotPlus 3.3: on armGBA, a palette that changes its console (Auto's Game Boy Color, or
+    /// an original Game Boy's screen) shows once the game starts again.
+    PaletteNextStart,
     Palette(GbColors),
     Duplicate(QuickRow),
+    /// A DS game's new layout, by its place in `DS_LAYOUTS`.
+    DsLayout(u8),
 }
 
+/// The names of a DS game's layouts, in the order SELECT + L2 steps them.
+pub const DS_LAYOUTS: [&str; 5] = [
+    "Both Screens",
+    "One Screen",
+    "Full Screen",
+    "Side by Side",
+    "Picture in Picture",
+];
+
 impl Toast {
-    const FIXED: [Toast; 31] = [
+    const FIXED: [Toast; 44] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::GameReset,
@@ -65,6 +97,7 @@ impl Toast {
         Toast::ShaderDot,
         Toast::ShaderSimpletex,
         Toast::ShaderShimmerless,
+        Toast::ShaderTransparent,
         Toast::CardUnwritable,
         Toast::CardRepair,
         Toast::CardRepairCharge,
@@ -72,10 +105,22 @@ impl Toast {
         Toast::CardRepairFailed,
         Toast::Forgotten,
         Toast::Collection,
+        Toast::KidUnlocked,
+        Toast::KidTimeLow,
+        Toast::KidTimeUp,
+        Toast::KidBedtimeSoon,
+        Toast::KidBedtime,
         Toast::TintOff,
         Toast::TintLow,
         Toast::TintMedium,
         Toast::TintHigh,
+        Toast::CartsCleaned,
+        Toast::NothingLastMonth,
+        Toast::PadConnected,
+        Toast::PadUnplugged,
+        Toast::PaletteNextStart,
+        Toast::UpdateRolledBack,
+        Toast::UpdateAvailable,
     ];
 
     pub fn all() -> Vec<Toast> {
@@ -83,6 +128,7 @@ impl Toast {
             .into_iter()
             .chain(GbColors::all().map(Toast::Palette))
             .chain(bound_rows().map(Toast::Duplicate))
+            .chain((0..DS_LAYOUTS.len() as u8).map(Toast::DsLayout))
             .collect()
     }
 
@@ -93,6 +139,12 @@ impl Toast {
                 Self::FIXED.len()
                     + GbColors::all().count()
                     + bound_rows().position(|r| r == row).unwrap_or(0)
+            }
+            Toast::DsLayout(i) => {
+                Self::FIXED.len()
+                    + GbColors::all().count()
+                    + bound_rows().count()
+                    + usize::from(i).min(DS_LAYOUTS.len() - 1)
             }
             fixed => Self::FIXED.iter().position(|t| *t == fixed).unwrap_or(0),
         }
@@ -115,14 +167,28 @@ impl Toast {
 
     pub fn hold_ms(self) -> crate::hud::Millis {
         match self {
-            Toast::CardRepaired | Toast::CardRepairFailed => REPAIR_HOLD_MS,
-            Toast::Duplicate(_) => WARNING_HOLD_MS,
+            Toast::CardRepaired
+            | Toast::CardRepairFailed
+            | Toast::UpdateRolledBack
+            | Toast::UpdateAvailable => REPAIR_HOLD_MS,
+            Toast::Duplicate(_)
+            | Toast::KidUnlocked
+            | Toast::KidTimeLow
+            | Toast::KidTimeUp
+            | Toast::KidBedtimeSoon
+            | Toast::KidBedtime => WARNING_HOLD_MS,
             Toast::TintOff | Toast::TintLow | Toast::TintMedium | Toast::TintHigh => TINT_HOLD_MS,
             _ => crate::hud::HUD_MS,
         }
     }
 
+    /// The toast's second line, in the chosen language (`crate::lang`).
     pub fn detail(self) -> Option<&'static str> {
+        self.detail_english().map(crate::lang::t)
+    }
+
+    /// The toast's second line, in English.
+    pub fn detail_english(self) -> Option<&'static str> {
         match self {
             Toast::CardUnwritable => Some("Progress is not being saved"),
             Toast::CardRepair => Some("Press SELECT + START to repair"),
@@ -131,20 +197,20 @@ impl Toast {
         }
     }
 
+    /// The toast, in the chosen language (`crate::lang`).
     pub fn text(self) -> String {
+        use crate::lang::{t, tf};
         match self {
             Toast::Duplicate(row) if row.game_button().is_some() => {
-                crate::i18n::tr("Same as Console {key}")
-                    .replace("{key}", crate::i18n::tr(row.label()))
+                tf("Same as Console {name}", &[("name", row.label())])
             }
-            Toast::Duplicate(row) => {
-                crate::i18n::tr("Same as {key}").replace("{key}", crate::i18n::tr(row.label()))
-            }
-            other => crate::i18n::tr(other.fixed_text()).to_string(),
+            Toast::Duplicate(row) => tf("Same as {name}", &[("name", row.label())]),
+            other => t(other.fixed_text()).to_string(),
         }
     }
 
-    fn fixed_text(self) -> &'static str {
+    /// The toast in English (empty for one whose words are made up as it shows).
+    pub fn fixed_text(self) -> &'static str {
         match self {
             Toast::StateSaved => "State Saved",
             Toast::StateLoaded => "State Loaded",
@@ -152,7 +218,7 @@ impl Toast {
             Toast::ShotCaptured => "Screenshot Captured",
             Toast::ShotFailed => "Screenshot Failed",
             Toast::NeedsGpsp => "Please switch to gpSP",
-            Toast::NeedsMgba => "Please switch to mGBA",
+            Toast::NeedsMgba => "Switch to mGBA",
             Toast::NoLink => "No link support",
             Toast::NoWifi => "This device has no Wi-Fi",
             Toast::LinkEnded => "Link ended",
@@ -166,18 +232,32 @@ impl Toast {
             Toast::ShaderDot => "Shader: Dot",
             Toast::ShaderSimpletex => "Shader: Simpletex",
             Toast::ShaderShimmerless => "Shader: Shimmerless",
+            Toast::ShaderTransparent => "Shader: Transparent",
             Toast::CardUnwritable => "Can't write to SD card",
             Toast::CardRepair | Toast::CardRepairCharge => "Can't write to SD card",
             Toast::CardRepaired => "SD card repaired",
             Toast::CardRepairFailed => "Card repair failed",
             Toast::Forgotten => "Network forgotten",
             Toast::Collection => "Collection",
+            Toast::KidUnlocked => "Kid Mode is off until restart",
+            Toast::KidTimeLow => "5 minutes of play left",
+            Toast::KidTimeUp => "That's all the play for today",
+            Toast::KidBedtimeSoon => "5 minutes to bedtime",
+            Toast::KidBedtime => "Bedtime: no more play",
+            Toast::UpdateRolledBack => "Update failed: undone",
+            Toast::UpdateAvailable => "Update available",
             Toast::TintOff => "Wallpaper Tint: Off",
             Toast::TintLow => "Wallpaper Tint: 25%",
             Toast::TintMedium => "Wallpaper Tint: 45%",
             Toast::TintHigh => "Wallpaper Tint: 65%",
+            Toast::CartsCleaned => "Every cart is clean",
+            Toast::NothingLastMonth => "Nothing played last month",
+            Toast::PadConnected => "Controller Connected",
+            Toast::PadUnplugged => "Controller Unplugged",
+            Toast::PaletteNextStart => "Shows on the next start",
             Toast::Palette(p) => p.label(),
             Toast::Duplicate(_) => "",
+            Toast::DsLayout(i) => DS_LAYOUTS[usize::from(i).min(DS_LAYOUTS.len() - 1)],
         }
     }
 }
@@ -304,14 +384,7 @@ pub fn toast_face_text(toast: Toast, said: &str) -> CartFace {
         None => (text::coverage(s.w, tall, &layout), 0..0),
     };
     if let Some(detail) = toast.detail() {
-        let layout = text::fit(
-            font,
-            crate::i18n::tr(detail),
-            s.w as f32,
-            1,
-            DETAIL_PX,
-            DETAIL_PX,
-        );
+        let layout = text::fit(font, detail, s.w as f32, 1, DETAIL_PX, DETAIL_PX);
         cov.extend(text::coverage(s.w, DETAIL_H, &layout));
     }
     if tinted.is_empty() || toast.icon() != Some(Icon::Alert) {

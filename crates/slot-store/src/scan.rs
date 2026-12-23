@@ -26,6 +26,9 @@ impl Cart {
                     self.code = code;
                 }
             }
+            // Lynx and Game Gear files have no Game Boy header to read a title
+            // from, so the file name stays the title.
+            Platform::Lynx | Platform::Gg | Platform::Ngp | Platform::Tg16 | Platform::Nds => {}
             _ => {
                 if let Some(title) = crate::gb::title(&self.rom) {
                     self.title = title;
@@ -64,7 +67,19 @@ pub fn scan_platform(root: &Path, platform: Platform) -> Result<Vec<Cart>, Store
     scan_of(root, &[platform])
 }
 
+/// slotPlus: every cart on a platform's shelf, in the shelf's order. The same as
+/// `scan_platform` except on the PokeDaisy shelf, which gathers its three systems' carts.
+pub fn scan_shelf(root: &Path, platform: Platform) -> Result<Vec<Cart>, StoreError> {
+    let members: Vec<Platform> = Platform::ALL
+        .into_iter()
+        .filter(|p| p.shelf() == platform.shelf())
+        .collect();
+    scan_of(root, &members)
+}
+
 fn scan_of(root: &Path, platforms: &[Platform]) -> Result<Vec<Cart>, StoreError> {
+    // slotPlus 3.4: the names the player gave carts, which sort them too.
+    crate::names::load(root);
     let read = |file: &str| std::fs::read_to_string(root.join(file)).unwrap_or_default();
     let shells = crate::cart_shell::layered(
         &read(crate::CART_SHELL_FILE),
@@ -83,20 +98,34 @@ fn scan_of(root: &Path, platforms: &[Platform]) -> Result<Vec<Cart>, StoreError>
         };
         let labels_dir = root.join("Labels").join(platform.dir_name());
         let labels = listing(&labels_dir);
+        // slotPlus: a PokeDaisy game takes its own system's label when the PokeDaisy folder has
+        // none, so art already on the card shows.
+        let system_dir = root.join("Labels").join(platform.hardware().dir_name());
+        let system_labels = match platform.is_pokedaisy() {
+            true => listing(&system_dir),
+            false => HashMap::new(),
+        };
         for entry in entries {
             let Ok(entry) = entry else {
                 continue;
             };
-            let rom = entry.path();
-            if is_hidden(&rom) || !platform.accepts(&rom) || !is_file(&entry) {
+            let path = entry.path();
+            if is_hidden(&path) {
                 continue;
             }
+            let rom = match folder_game(platform, &entry) {
+                Some(main) => main,
+                None if platform.accepts(&path) && is_file(&entry) => path,
+                None => continue,
+            };
             let Some(stem) = rom.file_stem().and_then(|s| s.to_str()) else {
                 continue;
             };
+            let png = format!("{stem}.png").to_lowercase();
             let label = labels
-                .get(&format!("{stem}.png").to_lowercase())
-                .map(|name| labels_dir.join(name));
+                .get(&png)
+                .map(|name| labels_dir.join(name))
+                .or_else(|| system_labels.get(&png).map(|name| system_dir.join(name)));
             carts.push(Cart {
                 platform,
                 stem: stem.to_string(),
@@ -109,9 +138,33 @@ fn scan_of(root: &Path, platforms: &[Platform]) -> Result<Vec<Cart>, StoreError>
             });
         }
     }
-    carts.sort_by(|a, b| {
-        (a.platform as u8, sort_key(&a.stem)).cmp(&(b.platform as u8, sort_key(&b.stem)))
-    });
+    // slotPlus 3.3.3: a game in its own folder gives way to a cart loose on the shelf by the
+    // same name, as the two would share saves and states.
+    let loose: Vec<(Platform, String)> = carts
+        .iter()
+        .filter(|c| !in_own_folder(c))
+        .map(|c| (c.platform, c.stem.to_lowercase()))
+        .collect();
+    carts.retain(|c| !in_own_folder(c) || !loose.contains(&(c.platform, c.stem.to_lowercase())));
+    // slotPlus: the music cart, on the Game Boy Advance shelf whenever there's music.
+    if platforms.contains(&Platform::Gba) && crate::music::has_music(root) {
+        carts.push(crate::music::music_cart(root));
+    }
+    // slotPlus 3.4: Book-On beside it, whenever there are audiobooks.
+    if platforms.contains(&Platform::Gba) && crate::music::has_books(root) {
+        carts.push(crate::music::books_cart(root));
+    }
+    // slotPlus 3.3: Splore, with the player's own PICO-8 on the card.
+    // Its own blue shell, unless the player picked another in Cart Studio.
+    if platforms.contains(&Platform::Pico8) {
+        carts.extend(crate::pico8::splore_cart(root).map(|mut cart| {
+            if let Some(shell) = shells.get(&crate::cart_shell::key(&cart.stem)) {
+                cart.shell = Some(*shell);
+            }
+            cart
+        }));
+    }
+    sort_carts(&mut carts);
     tell_twins_apart(&mut carts);
     Ok(carts)
 }
@@ -147,12 +200,62 @@ pub fn listing(dir: &Path) -> HashMap<String, String> {
         .collect()
 }
 
+/// slotPlus 3.3.3: a PICO-8 game kept in a folder of its own in `Games/PICO8`, as games made of
+/// many carts are (Another World's `aw/` holds `aw.p8` and its 80-odd banks). The game is the
+/// cart named after the folder, `<folder>.p8` or `<folder>.p8.png`; the other carts are its
+/// data, read by the game, and stay off the shelf. None for anything else, a folder with no
+/// such cart included.
+pub fn folder_game(platform: Platform, entry: &std::fs::DirEntry) -> Option<PathBuf> {
+    if platform != Platform::Pico8 || !entry.path().is_dir() {
+        return None;
+    }
+    let folder = entry.file_name().into_string().ok()?;
+    let carts = listing(&entry.path());
+    [".p8", ".p8.png"]
+        .iter()
+        .find_map(|ext| carts.get(&format!("{folder}{ext}").to_lowercase()))
+        .map(|name| entry.path().join(name))
+        .filter(|main| main.is_file())
+}
+
+/// slotPlus 3.3.3: whether a cart is a PICO-8 game kept in a folder of its own (see
+/// `folder_game`), not one loose on the shelf.
+pub fn in_own_folder(cart: &Cart) -> bool {
+    cart.platform == Platform::Pico8
+        && cart
+            .rom
+            .parent()
+            .and_then(|p| p.file_name())
+            .is_some_and(|n| n != std::ffi::OsStr::new(cart.platform.dir_name()))
+}
+
 fn is_file(entry: &std::fs::DirEntry) -> bool {
     match entry.file_type() {
         Ok(t) if t.is_symlink() => entry.path().is_file(),
         Ok(t) => t.is_file(),
         Err(_) => false,
     }
+}
+
+/// By shelf, then by name: the PokeDaisy shelf's three systems' carts sort together. Splore
+/// leads its shelf. slotPlus 3.4: a cart the player renamed sorts by its new name.
+pub fn sort_carts(carts: &mut [Cart]) {
+    carts.sort_by_cached_key(|c| {
+        let name = sort_name(c);
+        (
+            c.platform.shelf() as u8,
+            // slotPlus 3.4: Book-On and Play-On together at the end, after the games.
+            crate::music::is_music(c),
+            !crate::pico8::is_splore(c),
+            sort_key(&name),
+            c.platform as u8,
+        )
+    });
+}
+
+/// slotPlus 3.4: what a cart sorts and is lettered by: the player's name for it, or its file's.
+pub fn sort_name(cart: &Cart) -> String {
+    crate::names::name_of(&cart.rom).unwrap_or_else(|| cart.stem.clone())
 }
 
 pub fn sort_key(stem: &str) -> (u8, String) {

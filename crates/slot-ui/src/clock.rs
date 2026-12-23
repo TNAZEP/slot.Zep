@@ -1,3 +1,4 @@
+use crate::lang::{t, to_translate};
 use slot_gfx::{Canvas, Draw, TexId};
 use slot_store::{civil_from_days, days_from_civil, days_in_month, parse_stamp, Zone};
 
@@ -56,21 +57,32 @@ fn meridiem(hour: i64) -> &'static str {
 }
 
 const MONTHS: [&str; 12] = [
-    "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
+    to_translate("JAN"),
+    to_translate("FEB"),
+    to_translate("MAR"),
+    to_translate("APR"),
+    to_translate("MAY"),
+    to_translate("JUN"),
+    to_translate("JUL"),
+    to_translate("AUG"),
+    to_translate("SEP"),
+    to_translate("OCT"),
+    to_translate("NOV"),
+    to_translate("DEC"),
 ];
 
 fn month_name(month: i64) -> &'static str {
     MONTHS
         .get((month - 1) as usize)
-        .copied()
+        .map(|m| t(m))
         .unwrap_or_default()
 }
 
 pub fn date_time_text(secs: i64, clock_24h: bool) -> String {
     let (_, month, day) = civil_from_days(secs.div_euclid(DAY));
     let time = time_text(secs, clock_24h);
-    match crate::i18n::language() {
-        slot_store::Language::Japanese => format!("{month}月{day}日 {time}"),
+    match crate::lang::japanese_dates() {
+        true => format!("{month}月{day}日 {time}"),
         _ => format!("{} {day} {time}", month_name(month)),
     }
 }
@@ -95,11 +107,11 @@ impl ClockRow {
 
     pub fn label(self) -> &'static str {
         match self {
-            ClockRow::NetworkTime => "Set Automatically",
-            ClockRow::Date => "Date",
-            ClockRow::Time => "Time",
-            ClockRow::Zone => "City",
-            ClockRow::Clock => "Clock",
+            ClockRow::NetworkTime => t("Set Automatically"),
+            ClockRow::Date => t("Date"),
+            ClockRow::Time => t("Time"),
+            ClockRow::Zone => t("City"),
+            ClockRow::Clock => t("Clock"),
         }
     }
 }
@@ -224,8 +236,8 @@ impl ClockPicker {
 
     fn parts(&self) -> &'static [Part] {
         match (self.row(), self.clock_24h) {
-            (ClockRow::Date, _) => match crate::i18n::language() {
-                slot_store::Language::Japanese => &[Part::Year, Part::Month, Part::Day],
+            (ClockRow::Date, _) => match crate::lang::japanese_dates() {
+                true => &[Part::Year, Part::Month, Part::Day],
                 _ => &[Part::Month, Part::Day, Part::Year],
             },
             (ClockRow::Time, true) => &[Part::Hour, Part::Minute],
@@ -342,12 +354,12 @@ impl ClockPicker {
             ClockRow::NetworkTime => vec![(
                 None,
                 match self.network_time {
-                    Some(true) => "On",
-                    _ => "Off",
+                    Some(true) => t("On"),
+                    _ => t("Off"),
                 }
                 .into(),
             )],
-            ClockRow::Date if crate::i18n::language() == slot_store::Language::Japanese => vec![
+            ClockRow::Date if crate::lang::japanese_dates() => vec![
                 (Some(Part::Year), self.year.to_string()),
                 (None, "年".into()),
                 (Some(Part::Month), self.month.to_string()),
@@ -382,8 +394,8 @@ impl ClockPicker {
             ClockRow::Clock => vec![(
                 None,
                 match self.clock_24h {
-                    true => "24-Hour",
-                    false => "12-Hour",
+                    true => t("24-Hour"),
+                    false => t("12-Hour"),
                 }
                 .into(),
             )],
@@ -400,7 +412,7 @@ impl ClockPicker {
 
     pub fn faces(&self) -> ClockFaceSet {
         let pair =
-            |text: &str| [false, true].map(|lit| quick_value_face(crate::i18n::tr(text), lit));
+            |text: &str| [false, true].map(|lit| quick_value_face(t(text), lit));
         if self.choosing.is_some() {
             let (start, len, _) = self.window();
             let at = self.secs();

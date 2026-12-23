@@ -9,9 +9,7 @@ use slot::networks::{
 };
 use slot::wifi::{Backend, Cmd, Fake, Wifi};
 use slot_input::{Action, Btn};
-#[cfg(not(feature = "nds"))]
-use slot_store::read_slot_state;
-use slot_store::{write_slot_state, SlotState};
+use slot_store::{read_slot_state, write_slot_state, SlotState};
 use slot_ui::{QuickRow, Toast};
 use tempfile::TempDir;
 
@@ -60,7 +58,7 @@ fn logged(log: &Log, line: &str) -> bool {
 
 fn open_networks(a: &mut App) {
     a.apply(Action::QuickMenu);
-    for row in [QuickRow::General, QuickRow::Wifi, QuickRow::Networks] {
+    for row in [QuickRow::Online, QuickRow::Wifi, QuickRow::Networks] {
         for _ in 0..12 {
             if a.quick_menu() == Some(row) {
                 break;
@@ -1069,10 +1067,130 @@ fn b_held_to_close_the_help_does_not_delete() {
     assert_eq!(a.keyboard().unwrap().text(), "secret99");
 }
 
-#[cfg(not(feature = "nds"))]
+#[test]
+fn wifi_stays_off_in_a_game_even_with_achievements() {
+    // slotPlus: sets are downloaded beforehand from Settings, so a game never holds Wi-Fi.
+    let _g = serial();
+    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
+    std::fs::write(d.path().join("Config/wifi.conf"), b"network={}\n").unwrap();
+    let mut a = common::app_playing_in(d.path(), "Emerald");
+    a.set_wifi(Wifi::inline(Box::new(Fake::joined())));
+    settle(&mut a);
+    assert!(!a.wifi().held, "Slot keeps Wi-Fi off in a game");
+}
+
+#[test]
+fn download_achievement_sets_starts_once_wifi_is_up_and_x_refreshes_all() {
+    use slot::app::RaScanCommand;
+    use slot_achievements::{ScanReport, ScanState};
+    if !slot::ACHIEVEMENTS {
+        return;
+    }
+    let _g = serial();
+    let (_d, mut a, _log) = booted(Fake::joined());
+    a.apply(Action::QuickMenu);
+    let mut path = vec![QuickRow::RaDownload];
+    while let Some(parent) = path.last().and_then(|r| r.parent()) {
+        path.push(parent);
+    }
+    for (depth, step) in path.iter().rev().enumerate() {
+        if depth > 0 {
+            press(&mut a, Btn::A);
+        }
+        for _ in 0..step.position(&a.hidden_rows()) {
+            press(&mut a, Btn::Down);
+        }
+    }
+    press(&mut a, Btn::A);
+    assert_eq!(a.quick_menu(), Some(QuickRow::RaSetsStatus));
+    settle(&mut a);
+    assert_eq!(a.take_ra_scan_command(), Some(RaScanCommand::Start));
+    // While it runs, X does nothing.
+    a.set_ra_scan_report(ScanReport {
+        state: ScanState::Running,
+        ..ScanReport::default()
+    });
+    press(&mut a, Btn::X);
+    assert_eq!(a.take_ra_scan_command(), None);
+    // Once it's done, X asks for every set again.
+    a.set_ra_scan_report(ScanReport {
+        state: ScanState::Done,
+        new: 2,
+        already: 99,
+        ..ScanReport::default()
+    });
+    assert_eq!(a.achievements_values()[5], "2 new, 99 already");
+    press(&mut a, Btn::X);
+    assert_eq!(a.take_ra_scan_command(), Some(RaScanCommand::Refresh));
+    assert_eq!(a.achievements_values()[5], "0 new, 0 refreshed");
+    a.set_ra_scan_report(ScanReport {
+        state: ScanState::Running,
+        refresh: true,
+        refreshed: 40,
+        ..ScanReport::default()
+    });
+    assert_eq!(a.achievements_values()[5], "0 new, 40 refreshed");
+    press(&mut a, Btn::B);
+    assert_eq!(a.take_ra_scan_command(), Some(RaScanCommand::Stop));
+}
+
+#[test]
+fn download_achievement_sets_picks_up_again_after_losing_the_connection() {
+    use slot::app::RaScanCommand;
+    use slot_achievements::{ScanReport, ScanState};
+    if !slot::ACHIEVEMENTS {
+        return;
+    }
+    let _g = serial();
+    let (_d, mut a, _log) = booted(Fake::joined());
+    a.apply(Action::QuickMenu);
+    let mut path = vec![QuickRow::RaDownload];
+    while let Some(parent) = path.last().and_then(|r| r.parent()) {
+        path.push(parent);
+    }
+    for (depth, step) in path.iter().rev().enumerate() {
+        if depth > 0 {
+            press(&mut a, Btn::A);
+        }
+        for _ in 0..step.position(&a.hidden_rows()) {
+            press(&mut a, Btn::Down);
+        }
+    }
+    press(&mut a, Btn::A);
+    settle(&mut a);
+    assert_eq!(a.take_ra_scan_command(), Some(RaScanCommand::Start));
+    // The connection went part way through: 3 sets and 2 badges saved, 40 to go.
+    let lost = ScanReport {
+        state: ScanState::Offline,
+        new: 3,
+        already: 10,
+        badges: 2,
+        ..ScanReport::default()
+    };
+    a.set_ra_scan_report(lost.clone());
+    let t = a.now();
+    a.tick_ms(t + 1_000);
+    assert_eq!(a.achievements_values()[3], "Trying Again Soon");
+    assert_eq!(a.take_ra_scan_command(), None);
+    a.set_ra_scan_report(lost);
+    a.tick_ms(t + 12_000);
+    assert_eq!(a.take_ra_scan_command(), Some(RaScanCommand::Start));
+    // The picked-up run counts the 3 as already; the page keeps them as new.
+    a.set_ra_scan_report(ScanReport {
+        state: ScanState::Done,
+        new: 4,
+        already: 13,
+        badges: 1,
+        ..ScanReport::default()
+    });
+    let values = a.achievements_values();
+    assert_eq!(values[5], "7 new, 10 already");
+    assert_eq!(values[7], "3 new");
+}
+
 fn open_nickname(a: &mut App) {
     a.apply(Action::QuickMenu);
-    for row in [QuickRow::General, QuickRow::Nickname] {
+    for row in [QuickRow::System, QuickRow::Nickname] {
         for _ in 0..12 {
             if a.quick_menu() == Some(row) {
                 break;
@@ -1088,7 +1206,6 @@ fn open_nickname(a: &mut App) {
     assert_eq!(a.keyboard_for(), Some(&KeyboardFor::Nickname));
 }
 
-#[cfg(not(feature = "nds"))]
 #[test]
 fn the_nickname_row_opens_the_keyboard_and_saves() {
     let _g = serial();
@@ -1101,7 +1218,6 @@ fn the_nickname_row_opens_the_keyboard_and_saves() {
     assert_eq!(read_slot_state(d.path()).nickname, "dad");
 }
 
-#[cfg(not(feature = "nds"))]
 #[test]
 fn a_long_nickname_is_cut_to_29_bytes() {
     let _g = serial();
@@ -1113,7 +1229,6 @@ fn a_long_nickname_is_cut_to_29_bytes() {
     assert_eq!(read_slot_state(d.path()).nickname, "a".repeat(29));
 }
 
-#[cfg(not(feature = "nds"))]
 #[test]
 fn an_empty_nickname_falls_back_to_the_device_name() {
     let _g = serial();
@@ -1121,9 +1236,11 @@ fn an_empty_nickname_falls_back_to_the_device_name() {
     assert_eq!(a.nickname(), "slot");
     a.set_panel((720, 480));
     assert_eq!(a.nickname(), "RG SP");
+    a.set_panel((640, 480));
+    assert_eq!(a.nickname(), "RG35XXSP");
     a.set_panel((720, 720));
     assert_eq!(a.nickname(), "slot");
-    a.set_panel((720, 480));
+    a.set_panel((640, 480));
     open_nickname(&mut a);
     type_text(&mut a, "dad");
     press(&mut a, Btn::Start);
@@ -1132,6 +1249,6 @@ fn an_empty_nickname_falls_back_to_the_device_name() {
         press(&mut a, Btn::B);
     }
     press(&mut a, Btn::Start);
-    assert_eq!(a.nickname(), "RG SP");
+    assert_eq!(a.nickname(), "RG35XXSP");
     assert_eq!(read_slot_state(d.path()).nickname, "");
 }

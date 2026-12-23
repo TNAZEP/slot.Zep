@@ -1,6 +1,6 @@
-use slot_ui::i18n::{set_language, tr};
 use std::time::{Duration, Instant};
 
+use slot_ui::lang::t;
 use slot_gfx::{Compositor, Draw, TexId, OUT_H, OUT_W};
 
 const PAPER: &[u8] = include_bytes!("../assets/paper.png");
@@ -9,17 +9,19 @@ use crate::shot_loader::{ShotLoader, Want};
 use slot_input::{InputSource, Millis};
 use slot_power::{Platform, Power};
 use slot_store::{format_stamp, BezelPick, Platform as Console};
+use slot_store::pico8::SploreScreen;
 use slot_ui::{
-    badge_face, bare_board_face, cart_shadow, chip_face, chip_face_text, chip_shadow_face,
-    core_button_legends, date_time_text, default_game_bezel_face, delete_legends, footer_ink,
-    gb_cart_shadow, hint_face, icon_face, link_button_legends, menu_detail_face, menu_face, padded,
-    photo_face, prompt_legends, quick_description_face, quick_label_face, quick_legend_faces,
-    quick_placeholder_face, quick_pointer_face, quick_value_face, quick_warning_value_face,
-    rebuild_count_face, rebuild_title_face, repair_legends, slot_back, slot_back_light, slot_front,
-    slot_front_light, socket_face, socket_face_text, sticker_face, time_text, title_face,
-    toast_face, update_cart_face, update_legends, wallpaper_face, word_ink, BezelArt, CartFace,
-    GbShell, Icon, LinkBadge, PowerChoice, QuickMenuFaces, QuickRow, QuickValue, RebuildScreen,
-    StickerFields, Toast, UndoFace, ALERT_PX, BOLT_PX, HUD_ICON_PX, HUD_INK, LEGEND, TURN_PAD,
+    badge_face, bare_board_face, bezel_face, cart_shadow, chip_face, chip_face_text,
+    chip_shadow_face, core_button_legends, date_time_text, default_game_bezel_face, delete_legends,
+    footer_ink, game_bezel_face, gb_cart_shadow, hint_face, icon_face, link_button_legends,
+    menu_detail_face, menu_face, padded, photo_face, prompt_legends, quick_description_face,
+    quick_label_face, quick_legend_faces, quick_new_dot_face, quick_placeholder_face,
+    quick_pointer_face, quick_value_face, quick_warning_value_face, rebuild_count_face,
+    rebuild_title_face, repair_legends, slot_back, slot_back_light, slot_front, slot_front_light,
+    socket_face, socket_face_text, sticker_face, time_text, title_face, toast_face,
+    update_cart_face, update_legends, wallpaper_face, word_ink, BezelArt, CartFace, GbShell, Icon,
+    LinkBadge, PowerChoice, QuickMenuFaces, QuickRow, QuickValue, RebuildScreen, StickerFields,
+    Toast, UndoFace, ALERT_PX, BOLT_PX, HUD_ICON_PX, HUD_INK, LEGEND, TURN_PAD,
 };
 
 use crate::app::{App, LinkRow, Phase, UpdateCart, UpdateScene};
@@ -34,11 +36,12 @@ use crate::link_screen::{LinkSprites, Sprite};
 use crate::link_start::{LinkFail, LinkStep};
 use crate::session::Session;
 
-const DOZE_TIMEOUT: Duration = Duration::from_secs(180);
+pub(crate) const DOZE_TIMEOUT: Duration = Duration::from_secs(180);
 
 const ALERT_INK: [u8; 3] = [0xf0, 0xb4, 0x3c];
 
 pub struct Frontend {
+    achievements: crate::achievement_ui::Notifications,
     session: Session,
     write_gaps: Option<(Instant, Vec<f32>)>,
     grounds: Option<(TexId, Option<TexId>, (u32, u32))>,
@@ -53,9 +56,6 @@ pub struct Frontend {
     cart_faces: CartFaces,
     rebuild: Option<Rebuild>,
     stale_check: Option<std::sync::mpsc::Receiver<Vec<slot_store::Cart>>>,
-    language: slot_store::Language,
-    hint_textures: Vec<TexId>,
-    menu_textures: Vec<TexId>,
     ui_faces: Option<std::sync::mpsc::Receiver<UiFaces>>,
     rebuild_faces: RebuildFaces,
     link_art: LinkArtBuilder,
@@ -69,6 +69,8 @@ pub struct Frontend {
     clocks: Clocks,
     box_art: BoxArtSync,
     about: AboutFace,
+    default_core: DefaultCoreSync,
+    shelf_picker: ShelfPickerSync,
     update_text: UpdateText,
     fetch_sync: FetchSync,
     studio_sync: StudioSync,
@@ -78,7 +80,10 @@ pub struct Frontend {
     print_stage_asked: bool,
     quick_clock: QuickClock,
     quick_network: QuickClock,
-    quick_romm: [QuickClock; 4],
+    quick_achievements: [QuickClock; 8],
+    quick_romm: [QuickClock; 6],
+    quick_kid_shelf: QuickClock,
+    quick_language: QuickClock,
     quick_nickname: QuickClock,
     invite: InviteSync,
     networks: crate::network_faces::NetworkSync,
@@ -111,7 +116,6 @@ struct QuickClock {
 #[derive(Default)]
 struct InviteSync {
     statics: Option<[Sprite; 3]>,
-    ids: Vec<TexId>,
     one: Option<TexId>,
     two: Option<TexId>,
     shown: Option<(String, String)>,
@@ -124,12 +128,22 @@ struct QuickPalette {
     shown: &'static str,
 }
 
-type BezelImage = (Console, BezelPick, Option<BezelArt>, (u32, u32));
+/// What the game's bezel was drawn from: the platform, the pick, the bundled
+/// art, the size, and a DS bezel set's layout file.
+type ShownBezel = (
+    Console,
+    BezelPick,
+    Option<BezelArt>,
+    (u32, u32),
+    Option<&'static str>,
+);
 
 #[derive(Default)]
 struct BezelSync {
     tex: Option<TexId>,
-    image: Option<BezelImage>,
+    image: Option<ShownBezel>,
+    labels: [String; 10],
+    faces: [(Option<TexId>, Option<TexId>); 10],
 }
 
 #[derive(Default)]
@@ -201,12 +215,29 @@ impl StudioSync {
 }
 
 fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) {
-    use crate::studio::LabelKind;
+    use crate::studio::{LabelKind, Legend};
     use crate::studio_faces::StudioDone;
     use crate::studio_view::Style;
-
+    use slot_ui::StudioGlyph as G;
     if !st.setup {
         st.setup = true;
+        for (legend, glyph, word) in [
+            (Legend::Back, G::B, t("Back")),
+            (Legend::Open, G::A, t("Open")),
+            (Legend::Apply, G::A, t("Apply")),
+            (Legend::Write, G::A, t("Write")),
+            (Legend::Change, G::LeftRight, t("Change")),
+            (Legend::ChangeVertical, G::UpDown, t("Change")),
+            (Legend::Move, G::LeftRight, t("Move")),
+            (Legend::Reset, G::X, t("Reset")),
+            (Legend::Hex, G::Y, t("Hex")),
+        ] {
+            for (left, light) in [(true, false), (false, false), (true, true), (false, true)] {
+                let face = slot_ui::studio_legend(glyph, word, footer_ink(light), left);
+                let tex = compositor.create_texture(face.w, face.h, &face.rgba);
+                app.set_studio_legend((legend, left, light), (tex, face.w));
+            }
+        }
         let liner = slot_ui::liner::liner_face(136, 121);
         let liner = compositor.create_texture(liner.w, liner.h, &liner.rgba);
         let mut disc = vec![255u8; 64 * 64 * 4];
@@ -353,15 +384,46 @@ fn sync_server(
     }
 }
 
+/// slotPlus: the achievement printout's sheet, redrawn as its list scrolls.
+fn sync_set_print(
+    app: &mut App,
+    compositor: &mut Compositor,
+    tex: Option<crate::print_scene::PrintTextures>,
+) {
+    let (Some(have), Some(print)) = (tex, app.set_print_mut()) else {
+        return;
+    };
+    print.set_tex(have);
+    if let Some(sheet) = print.take_sheet() {
+        have.set_paper_face(compositor, &sheet);
+    }
+    if let Some(easy) = print.take_easy() {
+        have.set_easy_face(compositor, &easy);
+    }
+}
+
 fn sync_fetch_art(app: &mut App, compositor: &mut Compositor, st: &mut FetchSync) {
     use crate::fetch_art::FetchTex;
     use crate::fetch_faces::{FaceDone, FaceJob};
     if !st.setup {
         st.setup = true;
+        let mut up = |f: slot_ui::UndoFace| (compositor.create_texture(f.w, f.h, &f.rgba), f.w);
+        let mut set = |ink: [u8; 3]| {
+            let [cancel, pick] = slot_ui::fetch_choice_legends(ink);
+            let stop = slot_ui::fetch_legends(ink);
+            let [done, _] = prompt_legends(ink, t("Done"), "");
+            let skip = slot_ui::fetch_skip_legend(ink);
+            [up(cancel), up(pick), up(stop), up(done), up(skip)]
+        };
+        let legends = [set(footer_ink(false)), set(footer_ink(true))];
+        app.set_fetch_legends(legends);
+        let mut refresh = |ink| up(slot_ui::ra_refresh_legend(ink));
+        let refresh = [refresh(footer_ink(false)), refresh(footer_ink(true))];
+        app.set_ra_refresh_legend(refresh);
         let paper = compositor.create_texture(1, 1, &[0xf6, 0xf4, 0xef, 255]);
         app.set_fetch_paper(paper);
     }
-    if !st.examples_asked && (app.wifi_configured() || app.fetch_art().is_some()) {
+    if !st.examples_asked && app.wifi_configured() {
         st.examples_asked = true;
         st.faces.ask(FaceJob::Examples);
     }
@@ -487,6 +549,9 @@ struct UpdateText {
 #[derive(Default)]
 struct AboutFace {
     tex: Option<TexId>,
+    /// slotPlus: the credits under the sticker, in a texture of their own; sharing the
+    /// sticker's drew them over it, stretched to its size.
+    credits: Option<TexId>,
     battery: Option<u8>,
 }
 
@@ -500,6 +565,16 @@ struct Clocks {
     battery_tex: Option<TexId>,
     platform: String,
     platform_tex: Option<TexId>,
+    title: String,
+    title_tex: Option<TexId>,
+    /// slotPlus 3.4: the cart switcher's title, the chosen game's name.
+    swap_title: String,
+    delete_ask: String,
+    delete_ask_tex: Option<TexId>,
+    swap_title_tex: Option<TexId>,
+    /// slotPlus 3.4: the picture behind the cart switcher, and the file it came from.
+    swap_peek: Option<std::path::PathBuf>,
+    swap_peek_tex: Option<TexId>,
     ink: [u8; 3],
 }
 
@@ -575,6 +650,14 @@ impl Frontend {
             platform.root().to_path_buf(),
             crate::romm::http_api,
         ));
+        // slotPlus 3.4: RetroShelf, which sends what's played to the player's account.
+        session
+            .app_mut()
+            .set_shelf_jobs(crate::retroshelf::shelf_jobs(
+                Box::new(crate::retroshelf::api::http_api),
+                std::path::PathBuf::from(crate::retroshelf::NETS),
+                crate::retroshelf::device_hint(),
+            ));
         session.app_mut().set_wifi(wifi_worker(platform.root()));
         #[cfg(feature = "device")]
         session
@@ -595,6 +678,7 @@ impl Frontend {
             .app_mut()
             .set_power(Power::new(platform, DOZE_TIMEOUT));
         Frontend {
+            achievements: crate::achievement_ui::Notifications::new(),
             session,
             write_gaps: None,
             start: now,
@@ -608,9 +692,6 @@ impl Frontend {
             cart_faces,
             rebuild: None,
             stale_check,
-            language: Default::default(),
-            hint_textures: Vec::new(),
-            menu_textures: Vec::new(),
             ui_faces: None,
             rebuild_faces: RebuildFaces::default(),
             link_art: LinkArtBuilder::spawn(),
@@ -624,6 +705,8 @@ impl Frontend {
             clocks: Clocks::default(),
             box_art: BoxArtSync::default(),
             about: AboutFace::default(),
+            default_core: DefaultCoreSync::default(),
+            shelf_picker: ShelfPickerSync::default(),
             update_text: UpdateText::default(),
             fetch_sync: FetchSync::new(),
             studio_sync: StudioSync::new(),
@@ -633,7 +716,10 @@ impl Frontend {
             print_stage_asked: false,
             quick_clock: QuickClock::default(),
             quick_network: QuickClock::default(),
+            quick_achievements: Default::default(),
             quick_romm: Default::default(),
+            quick_kid_shelf: Default::default(),
+            quick_language: Default::default(),
             quick_nickname: Default::default(),
             invite: Default::default(),
             networks: Default::default(),
@@ -680,7 +766,16 @@ impl Frontend {
             self.cart_faces.sync(self.session.app_mut(), compositor);
         }
         crate::boot_time::mark("cart faces");
-        self.refresh_language(compositor);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let spawned = std::thread::Builder::new()
+            .name("slot-ui-faces".into())
+            .spawn(move || {
+                let _ = tx.send(UiFaces::build());
+            });
+        match spawned {
+            Ok(_) => self.ui_faces = Some(rx),
+            Err(_) => self.place_ui_faces(compositor, UiFaces::build()),
+        }
         let icons = Icon::ALL
             .iter()
             .map(|i| {
@@ -692,9 +787,94 @@ impl Frontend {
         let alert = icon_face(Icon::Alert, ALERT_PX, ALERT_INK);
         let alert = compositor.create_texture(alert.w, alert.h, &alert.rgba);
         self.session.app_mut().set_alert_face(alert);
+        let legend = legend_faces(compositor, &LEGEND);
+        self.session.app_mut().set_legend_faces(legend);
+        let shot_hints = slot_ui::SHOT_HINTS
+            .iter()
+            .map(|&(key, label)| {
+                let f = match key == slot_ui::PAN_KEY {
+                    true => slot_ui::pad_hint_face(label),
+                    false => hint_face(key, label),
+                };
+                compositor.create_texture(f.w, f.h, &f.rgba)
+            })
+            .collect();
+        self.session.app_mut().set_shot_hint_faces(shot_hints);
+        let guide_hints = slot_ui::GUIDE_HINTS
+            .iter()
+            .chain([&slot_ui::GUIDE_HELP_HINT])
+            .map(|&(key, label)| {
+                let f = match key == slot_ui::PAN_KEY {
+                    true => slot_ui::pad_hint_face(label),
+                    false => hint_face(key, label),
+                };
+                compositor.create_texture(f.w, f.h, &f.rgba)
+            })
+            .collect();
+        self.session.app_mut().set_guide_hint_faces(guide_hints);
+        let help = slot_ui::guide_help_face();
+        let help = (
+            compositor.create_texture(help.w, help.h, &help.rgba),
+            help.w,
+            help.h,
+        );
+        let title = title_face(t(slot_ui::GUIDE_HELP_TITLE));
+        let title = compositor.create_texture(title.w, title.h, &title.rgba);
+        self.session.app_mut().set_guide_help_face(help, title);
+        let tick = slot_ui::tick_cap_face();
+        let tick = (
+            compositor.create_texture(tick.w, tick.h, &tick.rgba),
+            tick.w,
+            tick.h,
+        );
+        self.session.app_mut().set_shot_tick_face(tick);
+        let clock_legends = [false, true].map(|light| {
+            slot_ui::clock_legend_faces(footer_ink(light))
+                .map(|f| (compositor.create_texture(f.w, f.h, &f.rgba), f.w))
+        });
+        self.session.app_mut().set_clock_legend_faces(clock_legends);
+        let title = menu_face(t("Set the clock"));
+        let tex = compositor.create_texture(title.w, title.h, &title.rgba);
+        self.session
+            .app_mut()
+            .set_clock_title_face((tex, title.w, title.h));
+        let picking = [false, true].map(|light| {
+            slot_ui::picking_legend_faces(footer_ink(light))
+                .map(|f| (compositor.create_texture(f.w, f.h, &f.rgba), f.w))
+        });
+        self.session.app_mut().set_picking_faces(picking);
+        // slotPlus 3.3: X Delete / X Deleting... beside the clock on the PICO-8 shelf.
+        let delete = [false, true].map(|light| {
+            [t("Delete"), t("Deleting..."), t("Rename")].map(|label| {
+                let f = slot_ui::hint_coloured("X", label, footer_ink(light));
+                (compositor.create_texture(f.w, f.h, &f.rgba), f.w)
+            })
+        });
+        self.session.app_mut().set_delete_hint_faces(delete);
+        // slotPlus 3.4: B Keep / A Delete under "Delete <name>?".
+        let ask = [false, true].map(|light| {
+            slot_ui::pick_legend_faces(footer_ink(light), t("Keep"), t("Delete"))
+                .map(|f| (compositor.create_texture(f.w, f.h, &f.rgba), f.w))
+        });
+        self.session.app_mut().set_delete_ask_legend_faces(ask);
+        // slotPlus 3.4: Add Game to PokeDaisy's B Back / A Add and B Cancel / X Copy / A Move.
+        let daisy = [false, true].map(|light| {
+            slot_ui::daisy_legend_faces(footer_ink(light))
+                .map(|f| (compositor.create_texture(f.w, f.h, &f.rgba), f.w))
+        });
+        self.session.app_mut().set_daisy_legend_faces(daisy);
+        // slotPlus 3.4: B Back / A Swap under the cart switcher.
+        let swap = [false, true].map(|light| {
+            slot_ui::swap_legend_faces(footer_ink(light))
+                .map(|f| (compositor.create_texture(f.w, f.h, &f.rgba), f.w))
+        });
+        self.session.app_mut().set_switcher_legend_faces(swap);
         let heart = slot_ui::heart_face(slot_ui::HEART_SCALE, slot_ui::HEART_INK);
         let id = compositor.create_texture_nearest(heart.w, heart.h, &heart.rgba);
         self.session.app_mut().set_heart_face(id, heart.w, heart.h);
+        let daisy = slot_ui::pokedaisy_sticker_face();
+        let id = compositor.create_texture(daisy.w, daisy.h, &daisy.rgba);
+        self.session.app_mut().set_daisy_face(id, daisy.w, daisy.h);
         let shadow = cart_shadow();
         let id = compositor.create_texture(shadow.w, shadow.h, &shadow.rgba);
         self.session.app_mut().set_cart_shadow(id);
@@ -713,6 +893,17 @@ impl Frontend {
         self.session
             .app_mut()
             .set_gb_cart_backings(notched, rounded);
+        // The shapes slotPlus adds: each gets its shadow and the board its clear plastic
+        // is drawn over.
+        for mould in slot_ui::Mould::EXTRA {
+            let shadow = slot_ui::mould_shadow(mould);
+            let shadow = compositor.create_texture(shadow.w, shadow.h, &shadow.rgba);
+            let backing = slot_ui::mould_backing(mould);
+            let backing = compositor.create_texture(backing.w, backing.h, &backing.rgba);
+            self.session
+                .app_mut()
+                .set_mould_textures(mould, shadow, backing);
+        }
         let slot = {
             let mut upload =
                 |bytes: &[u8]| compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes);
@@ -721,6 +912,25 @@ impl Frontend {
                 [upload(slot_back_light()), upload(slot_front_light())],
             ]
         };
+        // The systems with a cart slot of their own, for Cart Slot set to Bespoke. A shelf of
+        // several systems (slotPlus's PokeDaisy) has one, uploaded once, under its shelf.
+        for platform in slot_store::Platform::ALL
+            .into_iter()
+            .filter(|p| p.shelf() == *p)
+        {
+            if let Some(strips) = slot_ui::bespoke_slot(platform) {
+                let [back, front, plugged] = strips.map(|bytes| {
+                    compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
+                });
+                self.session.app_mut().set_bespoke_slot(
+                    platform,
+                    back,
+                    front,
+                    plugged,
+                    slot_ui::bespoke_slot_light(platform),
+                );
+            }
+        }
         #[cfg(feature = "nds")]
         let ds_slot = {
             let mut upload =
@@ -752,6 +962,7 @@ impl Frontend {
             compositor.create_texture(dark_bolt.w, dark_bolt.h, &dark_bolt.rgba),
             compositor.create_texture(light_bolt.w, light_bolt.h, &light_bolt.rgba),
         ];
+        self.session.app_mut().set_bolt_faces(bolt);
         let wifi = [false, true].map(|light| {
             [0, 1, 2, 3].map(|bars| {
                 let f = slot_ui::wifi_face(bars, footer_ink(light));
@@ -759,6 +970,11 @@ impl Frontend {
             })
         });
         self.session.app_mut().set_wifi_faces(wifi);
+        let kid = [false, true].map(|light| {
+            let f = icon_face(Icon::Kid, slot_ui::KID_ICON_PX, footer_ink(light));
+            (compositor.create_texture(f.w, f.h, &f.rgba), f.w, f.h)
+        });
+        self.session.app_mut().set_kid_icon_faces(kid);
         self.look = Some(ShelfLook {
             slot,
             ds_slot,
@@ -771,111 +987,6 @@ impl Frontend {
         self.apply_look();
         crate::boot_time::mark("shelf faces");
         self.upload_ground(compositor);
-    }
-
-    fn refresh_language(&mut self, compositor: &mut Compositor) {
-        use crate::studio::Legend;
-        use slot_ui::StudioGlyph as G;
-        let language = self.session.app().language();
-        self.language = language;
-        self.invite.statics = None;
-        self.invite.shown = None;
-        self.switcher.prompted = None;
-        set_language(language);
-        // Drop an obsolete receiver if the player cycles again during a build.
-        self.ui_faces = None;
-        let (tx, rx) = std::sync::mpsc::channel();
-        let spawned = std::thread::Builder::new()
-            .name("slot-ui-faces".into())
-            .spawn(move || {
-                set_language(language);
-                let _ = tx.send(UiFaces::build());
-            });
-        match spawned {
-            Ok(_) => self.ui_faces = Some(rx),
-            Err(_) => self.place_ui_faces(compositor, UiFaces::build()),
-        }
-        let mut put = texture_writer(compositor, &mut self.hint_textures);
-        let legend = LEGEND
-            .iter()
-            .map(|(key, label)| {
-                let f = hint_face(key, label);
-                put(f.w, f.h, &f.rgba)
-            })
-            .collect();
-        self.session.app_mut().set_legend_faces(legend);
-        let shot_hints = slot_ui::SHOT_HINTS
-            .iter()
-            .map(|&(key, label)| {
-                let f = match key == slot_ui::PAN_KEY {
-                    true => slot_ui::pad_hint_face(label),
-                    false => hint_face(key, label),
-                };
-                put(f.w, f.h, &f.rgba)
-            })
-            .collect();
-        self.session.app_mut().set_shot_hint_faces(shot_hints);
-        let guide_hints = slot_ui::GUIDE_HINTS
-            .iter()
-            .chain([&slot_ui::GUIDE_HELP_HINT])
-            .map(|&(key, label)| {
-                let f = match key == slot_ui::PAN_KEY {
-                    true => slot_ui::pad_hint_face(label),
-                    false => hint_face(key, label),
-                };
-                put(f.w, f.h, &f.rgba)
-            })
-            .collect();
-        self.session.app_mut().set_guide_hint_faces(guide_hints);
-        let help = slot_ui::guide_help_face();
-        let help = (put(help.w, help.h, &help.rgba), help.w, help.h);
-        let title = title_face(tr(slot_ui::GUIDE_HELP_TITLE));
-        let title = put(title.w, title.h, &title.rgba);
-        self.session.app_mut().set_guide_help_face(help, title);
-        let tick = slot_ui::tick_cap_face();
-        let tick = (put(tick.w, tick.h, &tick.rgba), tick.w, tick.h);
-        self.session.app_mut().set_shot_tick_face(tick);
-        let clock_legends = [false, true].map(|light| {
-            slot_ui::clock_legend_faces(footer_ink(light)).map(|f| (put(f.w, f.h, &f.rgba), f.w))
-        });
-        self.session.app_mut().set_clock_legend_faces(clock_legends);
-        let title = menu_face(tr("Set the clock"));
-        let tex = put(title.w, title.h, &title.rgba);
-        self.session
-            .app_mut()
-            .set_clock_title_face((tex, title.w, title.h));
-        let picking = [false, true].map(|light| {
-            slot_ui::picking_legend_faces(footer_ink(light)).map(|f| (put(f.w, f.h, &f.rgba), f.w))
-        });
-        self.session.app_mut().set_picking_faces(picking);
-        let app = self.session.app_mut();
-        for (legend, glyph, word) in [
-            (Legend::Back, G::B, "Back"),
-            (Legend::Open, G::A, "Open"),
-            (Legend::Apply, G::A, "Apply"),
-            (Legend::Write, G::A, "Write"),
-            (Legend::Change, G::LeftRight, "Change"),
-            (Legend::ChangeVertical, G::UpDown, "Change"),
-            (Legend::Move, G::LeftRight, "Move"),
-            (Legend::Reset, G::X, "Reset"),
-            (Legend::Hex, G::Y, "Hex"),
-        ] {
-            for (left, light) in [(true, false), (false, false), (true, true), (false, true)] {
-                let face = slot_ui::studio_legend(glyph, word, footer_ink(light), left);
-                let tex = put(face.w, face.h, &face.rgba);
-                app.set_studio_legend((legend, left, light), (tex, face.w));
-            }
-        }
-        let mut up = |f: slot_ui::UndoFace| (put(f.w, f.h, &f.rgba), f.w);
-        let mut set = |ink: [u8; 3]| {
-            let [cancel, pick] = slot_ui::fetch_choice_legends(ink);
-            let stop = slot_ui::fetch_legends(ink);
-            let [done, _] = prompt_legends(ink, "Done", "");
-            let skip = slot_ui::fetch_skip_legend(ink);
-            [up(cancel), up(pick), up(stop), up(done), up(skip)]
-        };
-        let legends = [set(footer_ink(false)), set(footer_ink(true))];
-        app.set_fetch_legends(legends);
     }
 
     fn upload_ground(&mut self, compositor: &mut Compositor) {
@@ -1009,8 +1120,7 @@ impl Frontend {
     }
 
     fn place_ui_faces(&mut self, compositor: &mut Compositor, faces: UiFaces) {
-        let mut put = texture_writer(compositor, &mut self.menu_textures);
-        let mut cart = |f: CartFace| put(f.w, f.h, &f.rgba);
+        let mut cart = |f: CartFace| compositor.create_texture(f.w, f.h, &f.rgba);
         let link_badges = faces.link_badges.into_iter().map(&mut cart).collect();
         let toasts = faces.toasts.into_iter().map(&mut cart).collect();
         let sockets = faces.sockets.into_iter().map(&mut cart).collect();
@@ -1020,24 +1130,42 @@ impl Frontend {
         let gb_chips = faces.gb_chips.into_iter().map(&mut cart).collect();
         let gb_blank = cart(faces.gb_blank_chip);
         let shadow = cart(faces.chip_shadow);
-        let mut up = |f: UndoFace| (put(f.w, f.h, &f.rgba), f.w, f.h);
+        let mut up = |f: UndoFace| (compositor.create_texture(f.w, f.h, &f.rgba), f.w, f.h);
         let lines = faces.shutdown.into_iter().map(&mut up).collect();
         let repair = faces.repair.into_iter().map(&mut up).collect();
         let reset = faces.reset.into_iter().map(&mut up).collect();
         let delete = faces.delete.into_iter().map(&mut up).collect();
+        let kid = faces.kid.into_iter().map(&mut up).collect();
+        let clean_all = faces.clean_all.into_iter().map(&mut up).collect();
         let delete_shot = faces.delete_shot.into_iter().map(&mut up).collect();
         let labels = faces
             .quick_labels
             .into_iter()
             .map(|l| l.map(&mut up))
             .collect();
+        let ws_turbo_labels = faces.ws_turbo_labels.map(|l| l.map(&mut up));
+        let pm_labels = faces.pm_labels.map(|l| l.map(&mut up));
         let pointer = up(faces.quick_pointer);
+        let new_dot = up(faces.quick_new_dot);
         let values = faces
             .quick_values
             .into_iter()
             .map(|v| v.map(&mut up))
             .collect();
         let descriptions = faces.descriptions.map(&mut up);
+        let help = faces.help.into_iter().map(&mut up).collect();
+        // slotPlus: the in-game Screen page's note, for the whole shelf and for this game only.
+        let scope = [
+            slot_ui::quick_description_face(&[
+                slot_ui::lang::t("Changes affect all games on this shelf."),
+                slot_ui::lang::t("Hold SELECT to change this game only."),
+            ]),
+            slot_ui::quick_description_face(&[
+                slot_ui::lang::t("Changes affect only this game."),
+                slot_ui::lang::t("Hold SELECT to change the whole shelf."),
+            ]),
+        ]
+        .map(&mut up);
         let mut pack_legend = |faces: [UndoFace; 8]| {
             faces.map(|f| {
                 let (tex, w, _) = up(f);
@@ -1086,16 +1214,23 @@ impl Frontend {
             app.set_update_legends(update);
         }
         app.set_reset_faces(reset);
+        app.set_kid_faces(kid);
+        app.set_clean_all_faces(clean_all);
         app.set_delete_faces(delete);
         app.set_delete_shot_faces(delete_shot);
         app.set_quick_menu_faces(QuickMenuFaces {
             labels,
+            ws_turbo_labels,
+            pm_labels,
             pointer,
+            new_dot,
             values,
             legend,
             legend_light,
             descriptions,
+            help,
         });
+        app.set_scope_faces(scope);
         app.set_core_part_faces(sockets, chips, blank, shadow);
         app.set_core_gb_part_faces(gb_sockets, gb_chips, gb_blank);
         app.set_core_legend_faces(core_legend, core_legend_light);
@@ -1108,8 +1243,25 @@ impl Frontend {
         app.set_toast_faces(toasts);
     }
 
-    pub fn upload_bezel(&mut self, _compositor: &mut Compositor, panel: (u32, u32)) {
+    pub fn upload_bezel(&mut self, compositor: &mut Compositor, panel: (u32, u32)) {
         self.session.app_mut().set_panel(panel);
+        if !slot_gfx::framed(panel) {
+            return;
+        }
+        let Some(path) = self
+            .session
+            .app()
+            .root()
+            .and_then(|root| crate::bezel::pick(root, panel))
+        else {
+            return;
+        };
+        let (w, h) = self.session.app().game_bezel_size();
+        if let Some(rgba) = bezel_face(&path, w, h) {
+            let tex = compositor.create_texture(w, h, &rgba);
+            self.session.app_mut().set_sp_strip(Some(tex));
+            eprintln!("slot: bezel {}", path.display());
+        }
     }
 
     pub fn render(&mut self, compositor: &mut Compositor, window: (u32, u32)) {
@@ -1222,6 +1374,9 @@ impl Frontend {
     fn draw_screen_list(&mut self, compositor: &mut Compositor, screen: Screen) {
         self.draws.clear();
         self.session.app().draw_screen(screen, &mut self.draws);
+        if screen == Screen::Top {
+            self.achievements.draw(&self.session, &mut self.draws);
+        }
         if screen == Screen::Top || self.draws.iter().any(|d| matches!(d, Draw::Game)) {
             self.ds
                 .swap_game(&mut self.draws, &self.session, compositor, screen);
@@ -1241,12 +1396,10 @@ impl Frontend {
     }
 
     fn prepare(&mut self, compositor: &mut Compositor) -> bool {
-        set_language(self.session.app().language());
-        if self.language != self.session.app().language() {
-            self.refresh_language(compositor);
-        }
         compositor.set_blue_light(self.session.app().blue_light());
         compositor.set_dim(self.session.app().dim());
+        compositor.set_saturation(self.session.app().saturation());
+        compositor.set_contrast(self.session.app().contrast());
         compositor.set_picture(self.session.app().picture_rect());
         compositor.set_screen_effect(self.session.app().screen_effect());
         compositor.set_lcd(self.session.app().lcd());
@@ -1256,6 +1409,8 @@ impl Frontend {
         compositor.set_screen_footer(self.session.app().screen_footer());
         compositor.set_game_source_rect(self.session.app().source_rect());
         compositor.set_game_layout(self.session.app().game_layout());
+        compositor.set_game_inset(self.session.app().game_inset());
+        compositor.set_game_sharp(self.session.app().game_sharp());
         compositor.set_placeholder_bezel(self.session.app().placeholder_bezel());
         self.grab_link_shot(compositor);
         compositor.begin_frame();
@@ -1273,7 +1428,12 @@ impl Frontend {
         {
             let launch = self.session.launches();
             self.picture_is(Picture::Game(launch, frame.cut()), compositor);
-            compositor.upload_game(&frame);
+            let (w, h) = frame.dims();
+            compositor.upload_game_sized(w, h, &frame);
+            let shown = frame.shown();
+            note_frame_shape(w, h, shown);
+            self.session.app_mut().set_frame_shape(shown);
+            self.session.app_mut().set_game_rect(frame.game_rect());
             crate::latency::taken();
         }
         self.cart_faces.sync(self.session.app_mut(), compositor);
@@ -1281,11 +1441,14 @@ impl Frontend {
         sync_box_art(self.session.app_mut(), compositor, &mut self.box_art);
         sync_binding_faces(self.session.app_mut(), compositor);
         sync_about(self.session.app_mut(), compositor, &mut self.about);
+        sync_default_core(self.session.app_mut(), compositor, &mut self.default_core);
+        sync_shelf_picker(self.session.app_mut(), compositor, &mut self.shelf_picker);
         sync_update(self.session.app_mut(), compositor, &mut self.update_text);
         sync_fetch_art(self.session.app_mut(), compositor, &mut self.fetch_sync);
         sync_studio(self.session.app_mut(), compositor, &mut self.studio_sync);
         self.step_print_stage(compositor);
         sync_server(self.session.app_mut(), compositor, self.print_tex);
+        sync_set_print(self.session.app_mut(), compositor, self.print_tex);
         self.gift_boxes.sync(self.session.app_mut(), compositor);
         let stale = self.session.app_mut().take_stale_labels();
         if !stale.is_empty() {
@@ -1301,13 +1464,21 @@ impl Frontend {
             self.wallpaper.label.clear();
             self.wallpaper.shelf_asked.clear();
             self.game_bezel.image = None;
+            self.game_bezel.labels = Default::default();
             self.overlay.want = None;
             self.overlay.labels = Default::default();
         }
         sync_quick_clock(self.session.app_mut(), compositor, &mut self.quick_clock);
         sync_quick_network(self.session.app_mut(), compositor, &mut self.quick_network);
+        sync_quick_achievements(self.session.app_mut(), compositor, &mut self.quick_achievements);
         sync_quick_romm(self.session.app_mut(), compositor, &mut self.quick_romm);
+        sync_quick_kid_shelf(
+            self.session.app_mut(),
+            compositor,
+            &mut self.quick_kid_shelf,
+        );
         sync_quick_nickname(self.session.app_mut(), compositor, &mut self.quick_nickname);
+        sync_quick_language(self.session.app_mut(), compositor, &mut self.quick_language);
         sync_invite(self.session.app_mut(), compositor, &mut self.invite);
         self.networks.sync(self.session.app_mut(), compositor);
         sync_quick_palette(self.session.app_mut(), compositor, &mut self.quick_palette);
@@ -1321,6 +1492,8 @@ impl Frontend {
             &mut self.overlay,
             self.ds.showing_top(),
         );
+        compositor.set_sp_frame(self.session.app().picture_on_top());
+        compositor.set_game_fills_panel(self.session.app().game_fills_panel());
         sync_core_picker(
             self.session.app_mut(),
             compositor,
@@ -1377,6 +1550,7 @@ impl Frontend {
             &mut self.switcher,
         );
         sync_guide(self.session.app_mut(), compositor, &mut self.guide_page);
+        self.achievements.update(&mut self.session, compositor);
         true
     }
 
@@ -1461,7 +1635,7 @@ impl Frontend {
         }
         let faces = &mut self.rebuild_faces;
         let title = *faces.title.get_or_insert_with(|| {
-            let f = rebuild_title_face(tr("Caching New Labels"));
+            let f = rebuild_title_face(t("Caching New Labels"));
             (compositor.create_texture(f.w, f.h, &f.rgba), f.w, f.h)
         });
         let done = rebuild.done();
@@ -1508,6 +1682,11 @@ impl Frontend {
         self.session.app()
     }
 
+    /// slotPlus 3.4: see `Session::matched_fps`.
+    pub fn matched_fps(&self) -> Option<f64> {
+        self.session.matched_fps()
+    }
+
     pub fn ds_overlay(&self) -> Option<&crate::overlay::DecodedOverlay> {
         self.overlay.ds.as_ref()
     }
@@ -1552,6 +1731,11 @@ impl Frontend {
         self.session.app_mut().set_romm_jobs(jobs);
     }
 
+    /// slotPlus 3.4: see `App::set_panel_rate`.
+    pub fn set_panel_rate(&mut self, present: bool) {
+        self.session.app_mut().set_panel_rate(present);
+    }
+
     pub fn set_left_stick(&mut self, present: bool) {
         self.session.app_mut().set_left_stick(present);
     }
@@ -1571,46 +1755,48 @@ impl Frontend {
     }
 
     pub fn powering_off(&self) -> bool {
-        self.session.app().ready_to_power_off()
+        self.session.app().ready_to_power_off() && self.session.achievement_flush_ready()
     }
 
     pub fn restarting(&self) -> bool {
-        self.session.app().ready_to_restart()
+        self.session.app().ready_to_restart() && self.session.achievement_flush_ready()
     }
 
     pub fn restart(&mut self) {
         self.session.close_audio();
-        self.session.app_mut().restart();
+        self.session.restart();
     }
 
     pub fn relaunching(&self) -> bool {
         self.session.app().relaunching()
     }
 
+    /// slotPlus 3.3: the program slot is to step aside for, if it's time.
+    pub fn take_hand_off(&mut self) -> Option<crate::app::HandOff> {
+        self.session.app_mut().take_hand_off()
+    }
+
     pub fn relaunch(&mut self) {
         self.session.close_audio();
+        self.session.relaunch();
         self.stop();
     }
 
     pub fn repairing(&self) -> bool {
-        self.session.app().ready_to_repair()
+        self.session.app().ready_to_repair() && self.session.achievement_flush_ready()
     }
 
     pub fn repair(&mut self) {
-        self.session.app_mut().repair();
-    }
-
-    pub fn close_audio(&mut self) {
-        self.session.close_audio();
-    }
-
-    pub fn reopen_audio(&mut self) {
-        self.session.reopen_audio();
+        self.session.repair();
     }
 
     pub fn poweroff(&mut self) {
         self.session.close_audio();
-        self.session.app_mut().poweroff();
+        self.session.poweroff();
+    }
+
+    pub fn set_external_display(&mut self, on: bool) {
+        self.session.app_mut().set_external_display(on);
     }
 
     pub fn stop(&mut self) {
@@ -1618,6 +1804,11 @@ impl Frontend {
         self.session.app_mut().flush_resume();
         self.session.app_mut().settle_saves();
         self.session.app_mut().clear_loading_mark();
+        // Give an unlock earned just now a moment to reach the card.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while !self.session.achievement_flush_ready() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
     }
 }
 
@@ -1626,12 +1817,7 @@ fn wifi_worker(root: &std::path::Path) -> crate::wifi::Wifi {
     crate::wifi::sp::device_wifi(root)
 }
 
-#[cfg(feature = "android")]
-fn wifi_worker(_root: &std::path::Path) -> crate::wifi::Wifi {
-    crate::wifi::Wifi::spawn(Box::new(crate::wifi::Fake::new(vec![], &[])))
-}
-
-#[cfg(not(any(feature = "device", feature = "android")))]
+#[cfg(not(feature = "device"))]
 fn wifi_worker(_root: &std::path::Path) -> crate::wifi::Wifi {
     crate::wifi::Wifi::spawn(Box::new(crate::wifi::Fake::joined()))
 }
@@ -1640,35 +1826,29 @@ fn link_legend_faces(ink: [u8; 3]) -> Vec<UndoFace> {
     link_button_legends(ink)
 }
 
-/// Replace a batch of cached faces in place, including when their sizes change.
-pub(crate) fn texture_writer<'a>(
-    compositor: &'a mut Compositor,
-    ids: &'a mut Vec<TexId>,
-) -> impl FnMut(u32, u32, &[u8]) -> TexId + 'a {
-    let mut next = 0;
-    move |w, h, rgba| {
-        let id = if let Some(&id) = ids.get(next) {
-            compositor.update_texture(id, w, h, rgba);
-            id
-        } else {
-            let id = compositor.create_texture(w, h, rgba);
-            ids.push(id);
-            id
-        };
-        next += 1;
-        id
-    }
+fn legend_faces(compositor: &mut Compositor, legend: &[(&str, &str)]) -> Vec<TexId> {
+    legend
+        .iter()
+        .map(|(key, label)| {
+            let f = hint_face(key, label);
+            compositor.create_texture(f.w, f.h, &f.rgba)
+        })
+        .collect()
 }
 
 struct UiFaces {
     link_badges: Vec<CartFace>,
     shutdown: Vec<UndoFace>,
     quick_labels: Vec<[UndoFace; 2]>,
+    ws_turbo_labels: [[UndoFace; 2]; 2],
+    pm_labels: [[UndoFace; 2]; 3],
     quick_pointer: UndoFace,
+    quick_new_dot: UndoFace,
     quick_values: Vec<[UndoFace; 2]>,
     quick_legend: [UndoFace; 8],
     quick_legend_light: [UndoFace; 8],
     descriptions: [UndoFace; 2],
+    help: Vec<UndoFace>,
     sockets: Vec<CartFace>,
     chips: Vec<CartFace>,
     blank_chip: CartFace,
@@ -1689,6 +1869,8 @@ struct UiFaces {
     toasts: Vec<CartFace>,
     repair: Vec<UndoFace>,
     reset: Vec<UndoFace>,
+    kid: Vec<UndoFace>,
+    clean_all: Vec<UndoFace>,
     delete: Vec<UndoFace>,
     delete_shot: Vec<UndoFace>,
     update_legends: [UndoFace; 3],
@@ -1711,9 +1893,9 @@ impl UiFaces {
                 .iter()
                 .map(|c| {
                     menu_face(match c {
-                        PowerChoice::Restart => tr("Restarting"),
-                        PowerChoice::PowerOff => tr("Powering Down"),
-                        PowerChoice::Repair => tr("Repairing SD Card"),
+                        PowerChoice::Restart => t("Restarting"),
+                        PowerChoice::PowerOff => t("Powering Down"),
+                        PowerChoice::Repair => t("Repairing SD Card"),
                     })
                 })
                 .collect(),
@@ -1721,31 +1903,61 @@ impl UiFaces {
                 .iter()
                 .map(|r| [false, true].map(|lit| quick_label_face(*r, lit)))
                 .collect(),
+            ws_turbo_labels: slot_ui::ws_turbo_label_faces(),
+            pm_labels: slot_ui::pm_button_label_faces(),
             quick_pointer: quick_pointer_face(),
+            quick_new_dot: quick_new_dot_face(),
             quick_values: QuickValue::ALL
                 .iter()
-                .map(|v| [false, true].map(|lit| quick_value_face(tr(v.text()), lit)))
+                .map(|v| [false, true].map(|lit| quick_value_face(v.text(), lit)))
                 .collect(),
             quick_legend: quick_legend_faces(footer_ink(false)),
             quick_legend_light: quick_legend_faces(footer_ink(true)),
             descriptions: [
-                quick_description_face(&["Supports single button and MENU+button."]),
-                quick_description_face(&["Supports single button and two button chords."]),
+                quick_description_face(&[slot_ui::lang::t(
+                    "Supports single button and MENU+button.",
+                )]),
+                quick_description_face(&[slot_ui::lang::t(
+                    "Supports single button and two button chords.",
+                )]),
             ],
-            sockets: slot_store::Core::ALL
+            help: QuickRow::ALL
                 .iter()
-                .map(|c| socket_face(*c))
+                .map(|r| quick_description_face(&[r.help_for(crate::edition::is_core())]))
                 .collect(),
-            chips: slot_store::Core::ALL
+            // Looked up by each core's number: the GBA's three, PICO-8's two, and the rest as
+            // nothing; then
+            // (slotPlus 3.3) the Splore cart's Integer and Fill (`Seat::face`).
+            sockets: slot_store::Core::BY_INDEX
                 .iter()
-                .map(|c| chip_face(Some(*c)))
+                .map(|c| match c.runs(slot_store::Platform::Gba) {
+                    true => socket_face(*c),
+                    // slotPlus 3.3: a PICO-8 cart's fake-08 and PICO-8, named as Splore's are.
+                    false if c.runs(slot_store::Platform::Pico8) => {
+                        slot_ui::named_socket_face(c.text())
+                    }
+                    false => blank_face(),
+                })
+                .chain(SploreScreen::BOTH.map(|s| slot_ui::named_socket_face(s.text())))
+                .collect(),
+            chips: slot_store::Core::BY_INDEX
+                .iter()
+                .map(|c| match c.runs(slot_store::Platform::Gba) {
+                    true => chip_face(Some(*c)),
+                    // slotPlus 3.3: a PICO-8 cart's fake-08 and PICO-8, named as Splore's are.
+                    false if c.runs(slot_store::Platform::Pico8) => {
+                        slot_ui::named_chip_face(c.text())
+                    }
+                    false => blank_face(),
+                })
+                .chain(SploreScreen::BOTH.map(|s| slot_ui::named_chip_face(s.text())))
                 .collect(),
             blank_chip: chip_face(None),
-            gb_sockets: slot_store::Core::ALL
+            gb_sockets: slot_store::Core::BY_INDEX
                 .iter()
                 .map(|c| slot_ui::gb_socket_face(*c))
                 .collect(),
-            gb_chips: slot_store::Core::ALL
+            gb_chips: slot_store::Core::BY_INDEX
                 .iter()
                 .map(|c| slot_ui::gb_chip_face(Some(*c)))
                 .collect(),
@@ -1753,39 +1965,33 @@ impl UiFaces {
             chip_shadow: chip_shadow_face(),
             core_legend: core_button_legends(footer_ink(false)),
             core_legend_light: core_button_legends(footer_ink(true)),
-            link_roles: LinkRow::ALL
-                .iter()
-                .map(|r| menu_face(tr(r.text())))
-                .collect(),
-            linked: menu_face(tr("Linked")),
+            link_roles: LinkRow::ALL.iter().map(|r| menu_face(r.text())).collect(),
+            linked: menu_face(t("Linked")),
             link_legend: link_legend_faces(footer_ink(false)),
             link_legend_light: link_legend_faces(footer_ink(true)),
-            link_steps: LinkStep::ALL
-                .iter()
-                .map(|s| menu_face(tr(s.line())))
-                .collect(),
+            link_steps: LinkStep::ALL.iter().map(|s| menu_face(s.line())).collect(),
             link_fails: LinkFail::SHOWN
                 .iter()
-                .map(|f| menu_face(tr(f.line(LinkKind::Cable))))
+                .map(|f| menu_face(f.line(LinkKind::Cable)))
                 .collect(),
             link_fails_wireless: LinkFail::SHOWN
                 .iter()
                 .map(|f| {
                     let line = f.line(LinkKind::Wireless);
-                    (line != f.line(LinkKind::Cable)).then(|| menu_face(tr(line)))
+                    (line != f.line(LinkKind::Cable)).then(|| menu_face(line))
                 })
                 .collect(),
             link_fail_hints: LinkFail::SHOWN
                 .iter()
-                .map(|f| f.hint().map(|t| menu_detail_face(tr(t))))
+                .map(|f| f.hint().map(menu_detail_face))
                 .collect(),
             toasts: Toast::all().into_iter().map(toast_face).collect(),
             update_legends: update_legends(footer_ink(false)),
             repair: {
                 let [not_now, repair] = repair_legends(footer_ink(false));
                 vec![
-                    menu_face(tr("Repair the SD card?")),
-                    menu_detail_face(tr("slot restarts when it is done.")),
+                    menu_face(t("Repair the SD card?")),
+                    menu_detail_face(t("slot restarts when it is done.")),
                     not_now,
                     repair,
                 ]
@@ -1793,30 +1999,56 @@ impl UiFaces {
             delete: {
                 let [keep, delete] = delete_legends(footer_ink(false));
                 vec![
-                    menu_face(tr("Delete this save state?")),
-                    menu_detail_face(tr("It cannot be brought back.")),
+                    menu_face(t("Delete this save state?")),
+                    menu_detail_face(t("It cannot be brought back.")),
                     keep,
                     delete,
+                ]
+            },
+            clean_all: {
+                let [hold, cancel] =
+                    prompt_legends(footer_ink(false), t("Hold to Clean All"), t("Cancel"));
+                let mut faces = vec![
+                    menu_face(t("Clean all carts?")),
+                    menu_detail_face(t("Every cart loses its dust and wear,")),
+                    menu_detail_face(t("and every sealed cart is opened.")),
+                    menu_detail_face(t("Hold B for 5 seconds to clean them all.")),
+                    hold,
+                    cancel,
+                    menu_detail_face(t("Keep holding B")),
+                ];
+                faces.extend((1..=5).rev().map(|n| menu_face(&n.to_string())));
+                faces
+            },
+            kid: {
+                let [cancel, on] = prompt_legends(footer_ink(false), t("Cancel"), t("Turn On"));
+                vec![
+                    menu_face(t("Turn on Kid Mode?")),
+                    menu_detail_face(t("Settings and editing lock.")),
+                    menu_detail_face(t("To unlock, hold START, SELECT, L2 and R2")),
+                    menu_detail_face(t("while turning on.")),
+                    cancel,
+                    on,
                 ]
             },
             delete_shot: {
                 let [keep, delete] = delete_legends(footer_ink(false));
                 vec![
-                    menu_face(tr("Delete this screenshot?")),
-                    menu_detail_face(tr("It cannot be brought back.")),
+                    menu_face(t("Delete this screenshot?")),
+                    menu_detail_face(t("It cannot be brought back.")),
                     keep,
                     delete,
                 ]
             },
             reset: {
-                let [cancel, reset] = prompt_legends(footer_ink(false), "Cancel", "Reset");
+                let [cancel, reset] = prompt_legends(footer_ink(false), t("Cancel"), t("Reset"));
                 vec![
-                    menu_face(tr("Reset all controls?")),
-                    menu_detail_face(tr("Every button goes back to its default.")),
-                    menu_face(tr("Reset all shortcuts?")),
-                    menu_detail_face(tr("Every shortcut goes back to its default.")),
-                    menu_face(tr("Reset all shelf keys?")),
-                    menu_detail_face(tr("Every shelf key goes back to its default.")),
+                    menu_face(t("Reset all controls?")),
+                    menu_detail_face(t("Every button goes back to its default.")),
+                    menu_face(t("Reset all shortcuts?")),
+                    menu_detail_face(t("Every shortcut goes back to its default.")),
+                    menu_face(t("Reset all shelf keys?")),
+                    menu_detail_face(t("Every shelf key goes back to its default.")),
                     cancel,
                     reset,
                 ]
@@ -1971,8 +2203,8 @@ fn sync_gallery(app: &mut App, compositor: &mut Compositor, state: &mut Switcher
     let prompted = app.delete_shot_lines();
     if prompted != state.prompted {
         if let Some((title, detail)) = &prompted {
-            let t = menu_face(tr(title));
-            let d = menu_detail_face(tr(detail));
+            let t = menu_face(title);
+            let d = menu_detail_face(detail);
             let tid = upload_rgba(compositor, &mut state.prompt_title, t.w, t.h, &t.rgba);
             let did = upload_rgba(compositor, &mut state.prompt_detail, d.w, d.h, &d.rgba);
             app.set_delete_shot_text((tid, t.w, t.h), (did, d.w, d.h));
@@ -2112,6 +2344,48 @@ fn sync_clock(app: &mut App, compositor: &mut Compositor, clocks: &mut Clocks) {
             app.set_shelf_platform_face(id, w);
         }
     }
+    let title_shown = app.title_text().unwrap_or_default();
+    if title_shown != clocks.title {
+        clocks.title = title_shown.clone();
+        if title_shown.is_empty() {
+            app.clear_shelf_title();
+        } else {
+            let face = slot_ui::title_line_face(&title_shown);
+            let w = face.w;
+            let id = upload(compositor, &mut clocks.title_tex, face);
+            app.set_shelf_title_face(id, w);
+        }
+    }
+    // slotPlus 3.4: "Delete <name>?", printed under the cart.
+    let ask_shown = app.delete_ask_text().unwrap_or_default();
+    if ask_shown != clocks.delete_ask {
+        clocks.delete_ask = ask_shown.clone();
+        let face = (!ask_shown.is_empty()).then(|| {
+            let face = slot_ui::title_line_face(&ask_shown);
+            let (w, h) = (face.w, face.h);
+            (upload(compositor, &mut clocks.delete_ask_tex, face), w, h)
+        });
+        app.set_delete_ask_face(face);
+    }
+    // slotPlus 3.4: the cart switcher's chosen game, printed under its carts.
+    let swap_shown = app.switcher_title().unwrap_or_default();
+    if swap_shown != clocks.swap_title {
+        clocks.swap_title = swap_shown.clone();
+        let face = (!swap_shown.is_empty()).then(|| {
+            let face = slot_ui::title_line_face(&swap_shown);
+            let (w, h) = (face.w, face.h);
+            (upload(compositor, &mut clocks.swap_title_tex, face), w, h)
+        });
+        app.set_switcher_title_face(face);
+    }
+    let peek = app.switcher_peek_path();
+    if peek != clocks.swap_peek {
+        let face = peek.as_deref().and_then(crate::overlay::decode_rgba).map(|(w, h, rgba)| {
+            (upload_rgba(compositor, &mut clocks.swap_peek_tex, w, h, &rgba), w, h)
+        });
+        clocks.swap_peek = peek;
+        app.set_switcher_peek_face(face);
+    }
     let battery_shown = app
         .battery()
         .map(|b| format!("{}%", b.percent))
@@ -2140,14 +2414,26 @@ fn sync_game_bezel(app: &mut App, compositor: &mut Compositor, state: &mut Bezel
     let (w, h) = app.game_bezel_size();
     let last = state.image.as_ref().and_then(|image| image.2);
     let art = bezel_key(&pick, app.bezel_art(), last);
-    let shown = (platform, pick, art, (w, h));
+    let shown = (platform, pick, art, (w, h), app.ds_bezel_file());
     if state.image.as_ref() != Some(&shown) {
         let rgba = match &shown.1 {
-            BezelPick::None => None,
+            BezelPick::None | BezelPick::Ags102 => None,
             BezelPick::Default => shown
                 .2
-                .and_then(|kind| default_game_bezel_face(platform == Console::Gbc, kind, w, h)),
+                .and_then(|kind| default_game_bezel_face(platform, kind, w, h)),
+            BezelPick::Bundled(name) => {
+                slot_ui::bundled_game_bezel_face_in(platform, name, shown.4, w, h)
+            }
+            BezelPick::File(name) => app
+                .root()
+                .and_then(|root| crate::bezel::file(root, platform, name, shown.4))
+                .and_then(|path| game_bezel_face(&path, w, h)),
         };
+        app.set_bezel_column(
+            rgba.as_deref()
+                .map(|rgba| slot_gfx::bezel_column(rgba, (w, h)))
+                .unwrap_or_default(),
+        );
         let tex = rgba.map(|rgba| match state.tex {
             Some(id) => {
                 compositor.update_texture(id, w, h, &rgba);
@@ -2162,6 +2448,42 @@ fn sync_game_bezel(app: &mut App, compositor: &mut Compositor, state: &mut Bezel
         app.set_game_bezel(tex);
         state.image = Some(shown);
     }
+    if app.quick_menu().is_none() && app.in_game_menu().is_none() {
+        return;
+    }
+    for (at, platform) in [
+        Console::Gba,
+        Console::Gb,
+        Console::Gbc,
+        Console::Ws,
+        Console::Lynx,
+        Console::Gg,
+        Console::Ngp,
+        Console::Tg16,
+        Console::Nds,
+        Console::Pm,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let label = app.resolved_bezel(platform).label();
+        if state.labels[at] == label {
+            continue;
+        }
+        let (dim, lit) = (
+            quick_value_face(&label, false),
+            quick_value_face(&label, true),
+        );
+        let (dim_size, lit_size) = ((dim.w, dim.h), (lit.w, lit.h));
+        let dim = upload(compositor, &mut state.faces[at].0, dim);
+        let lit = upload(compositor, &mut state.faces[at].1, lit);
+        app.set_quick_bezel_faces(
+            platform,
+            (dim, dim_size.0, dim_size.1),
+            (lit, lit_size.0, lit_size.1),
+        );
+        state.labels[at] = label;
+    }
 }
 
 fn sync_overlay(app: &mut App, compositor: &mut Compositor, state: &mut OverlaySync, ds_top: bool) {
@@ -2173,10 +2495,7 @@ fn sync_overlay(app: &mut App, compositor: &mut Compositor, state: &mut OverlayS
         state.serial += 1;
         let dir = app
             .root()
-            .map(|root| match crate::overlay::two_screens(platform) {
-                true => crate::overlay::folder(root, platform),
-                false => root.join(crate::overlay::OVERLAYS),
-            });
+            .map(|root| crate::overlay::folder(root, platform));
         match (entry, dir) {
             (Some(e), Some(dir)) => {
                 let path = |name: &Option<String>| name.as_ref().map(|n| dir.join(n));
@@ -2444,11 +2763,7 @@ fn sync_wallpaper(app: &mut App, compositor: &mut Compositor, state: &mut Wallpa
     if app.quick_menu().is_none() {
         return;
     }
-    let pick = app.resolved_wallpaper();
-    let label = match pick {
-        slot_store::WallpaperPick::File(_) => pick.label(),
-        _ => tr(&pick.label()).to_owned(),
-    };
+    let label = app.resolved_wallpaper().label();
     if state.label == label {
         return;
     }
@@ -2501,6 +2816,71 @@ fn sync_quick_network(app: &mut App, compositor: &mut Compositor, state: &mut Qu
     state.shown = text;
 }
 
+/// slotPlus: the RetroAchievements page's Username, Password and Cheevo Mode values, and
+/// Download Achievement Sets' five.
+fn sync_quick_achievements(
+    app: &mut App,
+    compositor: &mut Compositor,
+    states: &mut [QuickClock; 8],
+) {
+    if app.quick_menu().is_none() {
+        return;
+    }
+    let texts = app.achievements_values();
+    if states.iter().zip(&texts).all(|(s, t)| s.dim.is_some() && s.shown == *t) {
+        return;
+    }
+    let mut faces = [None; 8];
+    for ((state, text), out) in states.iter_mut().zip(texts).zip(faces.iter_mut()) {
+        let (dim, lit) = (quick_value_face(&text, false), quick_value_face(&text, true));
+        let (dim_size, lit_size) = ((dim.w, dim.h), (lit.w, lit.h));
+        let dim = upload(compositor, &mut state.dim, dim);
+        let lit = upload(compositor, &mut state.lit, lit);
+        *out = Some([(dim, dim_size.0, dim_size.1), (lit, lit_size.0, lit_size.1)]);
+        state.shown = text;
+    }
+    app.set_quick_achievement_faces(faces);
+}
+
+fn sync_quick_kid_shelf(app: &mut App, compositor: &mut Compositor, state: &mut QuickClock) {
+    if app.quick_menu().is_none() {
+        return;
+    }
+    let text = app.kid_shelf_text();
+    if text == state.shown {
+        return;
+    }
+    let (dim, lit) = (
+        quick_value_face(&text, false),
+        quick_value_face(&text, true),
+    );
+    let (dim_size, lit_size) = ((dim.w, dim.h), (lit.w, lit.h));
+    let dim = upload(compositor, &mut state.dim, dim);
+    let lit = upload(compositor, &mut state.lit, lit);
+    app.set_quick_kid_shelf_faces((dim, dim_size.0, dim_size.1), (lit, lit_size.0, lit_size.1));
+    state.shown = text;
+}
+
+/// slotPlus 3.4: the Language row's value: the language's own name.
+fn sync_quick_language(app: &mut App, compositor: &mut Compositor, state: &mut QuickClock) {
+    if app.quick_menu().is_none() {
+        return;
+    }
+    let text = app.language_shown();
+    if text == state.shown {
+        return;
+    }
+    let (dim, lit) = (
+        quick_value_face(&text, false),
+        quick_value_face(&text, true),
+    );
+    let (dim_size, lit_size) = ((dim.w, dim.h), (lit.w, lit.h));
+    let dim = upload(compositor, &mut state.dim, dim);
+    let lit = upload(compositor, &mut state.lit, lit);
+    app.set_quick_language_faces((dim, dim_size.0, dim_size.1), (lit, lit_size.0, lit_size.1));
+    state.shown = text;
+}
+
 fn sync_quick_nickname(app: &mut App, compositor: &mut Compositor, state: &mut QuickClock) {
     if app.quick_menu().is_none() {
         return;
@@ -2532,20 +2912,24 @@ fn sync_invite(app: &mut App, compositor: &mut Compositor, state: &mut InviteSyn
     if state.shown.as_ref() == Some(&key) {
         return;
     }
-    let [card_sprite, not_now, join] = *state.statics.get_or_insert_with(|| {
-        let mut put = texture_writer(compositor, &mut state.ids);
-        let mut sprite = |f: slot_ui::UndoFace| Sprite {
-            tex: put(f.w, f.h, &f.rgba),
-            w: f.w,
-            h: f.h,
-        };
-        let [no, yes] = crate::invite_card::legend_faces();
-        [
-            sprite(crate::invite_card::card_face()),
-            sprite(no),
-            sprite(yes),
-        ]
-    });
+    let mut sprite = |f: slot_ui::UndoFace| Sprite {
+        tex: compositor.create_texture(f.w, f.h, &f.rgba),
+        w: f.w,
+        h: f.h,
+    };
+    let [card_sprite, not_now, join] = match state.statics {
+        Some(statics) => statics,
+        None => {
+            let [no, yes] = crate::invite_card::legend_faces();
+            let statics = [
+                sprite(crate::invite_card::card_face()),
+                sprite(no),
+                sprite(yes),
+            ];
+            state.statics = Some(statics);
+            statics
+        }
+    };
     let (one, two) = (
         crate::invite_card::line_one_face(&key.0),
         crate::invite_card::line_two_face(&key.1),
@@ -2572,7 +2956,7 @@ fn sync_invite(app: &mut App, compositor: &mut Compositor, state: &mut InviteSyn
     state.shown = Some(key);
 }
 
-fn sync_quick_romm(app: &mut App, compositor: &mut Compositor, state: &mut [QuickClock; 4]) {
+fn sync_quick_romm(app: &mut App, compositor: &mut Compositor, state: &mut [QuickClock; 6]) {
     if app.quick_menu().is_none() {
         return;
     }
@@ -2580,7 +2964,7 @@ fn sync_quick_romm(app: &mut App, compositor: &mut Compositor, state: &mut [Quic
     if texts.iter().zip(state.iter()).all(|(t, s)| *t == s.shown) {
         return;
     }
-    let mut faces = [None; 4];
+    let mut faces = [None; 6];
     for ((text, slot), face) in texts
         .into_iter()
         .zip(state.iter_mut())
@@ -2607,7 +2991,7 @@ fn sync_quick_palette(app: &mut App, compositor: &mut Compositor, state: &mut Qu
     if app.in_game_menu().is_none() && app.quick_menu().is_none() {
         return;
     }
-    let text = tr(app.gb_colors_label());
+    let text = app.gb_colors_label();
     if text == state.shown {
         return;
     }
@@ -2698,17 +3082,88 @@ fn sync_update(app: &mut App, compositor: &mut Compositor, state: &mut UpdateTex
         return;
     };
     let title = match app.update_headline() {
-        true => slot_ui::headline_face(tr(&title)),
-        false => menu_face(tr(&title)),
+        true => slot_ui::headline_face(&title),
+        false => menu_face(&title),
     };
     let (tw, th) = (title.w, title.h);
     let mut faces = vec![(upload(compositor, &mut state.title, title), tw, th)];
     if !detail.is_empty() {
-        let detail = menu_detail_face(tr(&detail));
+        let detail = menu_detail_face(&detail);
         let (dw, dh) = (detail.w, detail.h);
         faces.push((upload(compositor, &mut state.detail, detail), dw, dh));
     }
     app.set_update_faces(faces);
+}
+
+/// slotPlus 3.3: Default Cores' prompt: its legends once, its words for the system and core
+/// asked about whenever they change.
+#[derive(Default)]
+struct DefaultCoreSync {
+    legends: bool,
+    lines: [Option<TexId>; 3],
+    shown: Option<[String; 3]>,
+}
+
+fn sync_default_core(app: &mut App, compositor: &mut Compositor, state: &mut DefaultCoreSync) {
+    if !state.legends {
+        let ink = slot_ui::footer_ink(false);
+        let legends = prompt_legends(ink, t("Cancel"), t("Change"))
+            .into_iter()
+            .map(|f| (compositor.create_texture(f.w, f.h, &f.rgba), f.w, f.h))
+            .collect();
+        app.set_default_core_legends(legends);
+        state.legends = true;
+    }
+    let lines = app.default_core_lines();
+    if lines == state.shown {
+        return;
+    }
+    if let Some(text) = &lines {
+        let faces = [
+            menu_face(&text[0]),
+            menu_detail_face(&text[1]),
+            menu_detail_face(&text[2]),
+        ];
+        let mut slots = state.lines.iter_mut();
+        let out = faces.map(|face| {
+            let slot = slots.next().expect("three lines");
+            let id = upload_rgba(compositor, slot, face.w, face.h, &face.rgba);
+            (id, face.w, face.h)
+        });
+        app.set_default_core_text(out);
+    }
+    state.shown = lines;
+}
+
+/// slotPlus 3.3: the shelf picker's rows, drawn when it opens on a different list.
+#[derive(Default)]
+struct ShelfPickerSync {
+    texes: Vec<Option<TexId>>,
+    shown: Option<Vec<(String, String)>>,
+}
+
+fn sync_shelf_picker(app: &mut App, compositor: &mut Compositor, state: &mut ShelfPickerSync) {
+    let rows = app.shelf_picker_rows();
+    if rows.is_none() || rows == state.shown {
+        return;
+    }
+    let list = rows.clone().unwrap_or_default();
+    state.texes.resize(list.len() * 4, None);
+    let mut slots = state.texes.iter_mut();
+    let mut face = |text: &str, lit: bool| {
+        let f = slot_ui::quick_value_face(text, lit);
+        let slot = slots.next().expect("four faces a row");
+        (upload_rgba(compositor, slot, f.w, f.h, &f.rgba), f.w, f.h)
+    };
+    let faces = list
+        .iter()
+        .map(|(name, count)| slot_ui::shelf_picker::ShelfRowFaces {
+            name: [face(name, false), face(name, true)],
+            count: [face(count, false), face(count, true)],
+        })
+        .collect();
+    app.set_shelf_picker_faces(faces);
+    state.shown = rows;
 }
 
 fn sync_about(app: &mut App, compositor: &mut Compositor, state: &mut AboutFace) {
@@ -2729,10 +3184,6 @@ fn sync_about(app: &mut App, compositor: &mut Compositor, state: &mut AboutFace)
         version: build.version,
         baseos: baseos.as_deref(),
         model: &model,
-        maker: match app.on_android() {
-            true => slot_ui::Maker::Konkr,
-            false => slot_ui::Maker::Anbernic,
-        },
     };
     let face = match crate::baseos::var("BASEOS_TARGET").as_deref() {
         Some("rgdsplus") => slot_ui::ds_sticker_face(&fields),
@@ -2741,6 +3192,10 @@ fn sync_about(app: &mut App, compositor: &mut Compositor, state: &mut AboutFace)
     let (w, h) = (face.w, face.h);
     let id = upload(compositor, &mut state.tex, face);
     app.set_sticker_face(id, w, h);
+    let credits = slot_ui::quick_description_face(&slot_ui::SLOTPLUS_CREDITS);
+    let (w, h) = (credits.w, credits.h);
+    let id = upload(compositor, &mut state.credits, credits);
+    app.set_sticker_credits(id, w, h);
 }
 
 #[derive(Default)]
@@ -2764,7 +3219,11 @@ fn sync_core_picker(
     }
     let highlighted = app.selected_cart().map(|c| (c.platform, c.stem.clone()));
     if let Some(cart) = app.selected_cart().filter(|_| *asked != highlighted) {
-        builder.request(cart.clone());
+        builder.request(crate::face_builder::FaceAsk {
+            cart: cart.clone(),
+            look: app.face_look(cart),
+            played: app.play_seconds(cart),
+        });
         *asked = highlighted.clone();
     }
     let Some(faces) = builder.take() else {
@@ -2797,6 +3256,7 @@ fn sync_core_picker(
         &faces.lid.rgba,
     );
     app.set_core_board_faces(board_id, lid_id);
+    app.set_core_has_set(faces.has_set);
     *built = made;
 }
 
@@ -2910,38 +3370,34 @@ fn upload_rgba(
     }
 }
 
+/// Say, once per change, how big the buffer is and how much of it holds the
+/// picture, so a log shows whether a game arrived turned.
+fn note_frame_shape(w: u32, h: u32, shown: (u32, u32)) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let key = (u64::from(w) << 48)
+        | (u64::from(h) << 32)
+        | (u64::from(shown.0) << 16)
+        | u64::from(shown.1);
+    if LAST.swap(key, Ordering::Relaxed) != key {
+        eprintln!(
+            "slot: frame: buffer {w}x{h}, picture {}x{}{}",
+            shown.0,
+            shown.1,
+            if shown.1 > shown.0 { " (tall)" } else { "" }
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn japanese_faces_include_localized_rows_values_and_prompts() {
-        set_language(slot_store::Language::Japanese);
-        let faces = UiFaces::build();
-        assert_eq!(
-            faces.quick_labels[QuickRow::General.index()][1].rgba,
-            quick_value_face("全般", true).rgba
-        );
-        assert_eq!(
-            faces.quick_values[QuickValue::Language.index()][1].rgba,
-            quick_value_face("日本語", true).rgba
-        );
-        assert_eq!(
-            faces.quick_values[QuickValue::Off.index()][0].rgba,
-            quick_value_face("オフ", false).rgba
-        );
-        assert_eq!(
-            faces.delete[0].rgba,
-            menu_face("このステートを削除しますか？").rgba
-        );
-    }
-
-    #[test]
     fn toggling_stretch_does_not_change_the_bezel_key() {
-        assert_eq!(
-            bezel_key(&BezelPick::None, Some(BezelArt::Default), None),
-            None
-        );
+        let card = BezelPick::File("Pocket.png".into());
+        assert_eq!(bezel_key(&card, Some(BezelArt::Default), None), None);
+        assert_eq!(bezel_key(&card, None, None), None);
         assert_eq!(
             bezel_key(&BezelPick::Default, None, Some(BezelArt::Default)),
             Some(BezelArt::Default)
@@ -2954,5 +3410,15 @@ mod tests {
             ),
             Some(BezelArt::Fit3x2)
         );
+    }
+}
+
+/// slotPlus 3.3: a face for a core no GBA board holds, so the faces stay at their cores'
+/// numbers.
+fn blank_face() -> CartFace {
+    CartFace {
+        rgba: vec![0; 4],
+        w: 1,
+        h: 1,
     }
 }

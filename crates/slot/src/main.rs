@@ -23,6 +23,28 @@ fn main() {
         slot::bootlogo::remember(card);
         return;
     }
+    // slotPlus 3.3: watching the player's own PICO-8's buttons (System/pico8/run.sh).
+    if first.as_deref() == Some("--pico8-guard") {
+        let (Some(pid), Some(root)) = (args.next().and_then(|p| p.parse().ok()), args.next())
+        else {
+            eprintln!("slot: --pico8-guard needs PICO-8's pid and the card");
+            std::process::exit(2);
+        };
+        slot::pico8_native::guard(pid, std::path::Path::new(&root));
+        return;
+    }
+    // slotPlus 3.3: PICO-8's sound at slot's volume, before it starts (System/pico8/run.sh).
+    if first.as_deref() == Some("--pico8-sound") {
+        let Some(root) = args.next() else {
+            eprintln!("slot: --pico8-sound needs the card");
+            std::process::exit(2);
+        };
+        std::process::exit(slot::pico8_sound::prepare(std::path::Path::new(&root)));
+    }
+    // slotPlus 3.3: Splore's downloads, over HTTPS (System/pico8/wget).
+    if first.as_deref() == Some("--fetch") {
+        std::process::exit(slot::pico8_native::fetch(args));
+    }
     if first.as_deref() == Some("--init-root") {
         let Some(dir) = args.next() else {
             eprintln!("slot: --init-root needs a directory");

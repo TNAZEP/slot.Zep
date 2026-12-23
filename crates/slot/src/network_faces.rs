@@ -1,15 +1,15 @@
-use slot_ui::i18n::tr;
 use std::collections::HashMap;
 
 use slot_gfx::{Compositor, TexId};
 use slot_ui::{
-    footer_ink, keyboard_cap_faces, keyboard_faces, keyboard_text_face, menu_detail_face,
-    menu_face, net_bars_face, net_lock_face, pair_face, pair_text_width, prompt_legends,
-    quick_value_face, toast_face_text, Keyboard, NetFace, NetIcons, NetLine, Toast, UndoFace,
+    footer_ink, keyboard_cap_faces, keyboard_faces_on, keyboard_text_face, menu_detail_face,
+    menu_face, net_bars_face, net_lock_face, prompt_legends, quick_value_face, toast_face_text,
+    pair_face, pair_text_width, Keyboard, NetFace, NetIcons, NetLine, Toast, UndoFace,
 };
 
 use crate::app::{App, NetLegends, PairFaces, PairView};
 use crate::networks::{Line, SCANNING_MESSAGE, WIFI_OFF_MESSAGE};
+use slot_ui::lang::t;
 
 #[derive(PartialEq)]
 struct KeyShape {
@@ -38,8 +38,7 @@ pub struct NetworkSync {
     spare: Vec<TexId>,
     shown: Option<(Vec<Line>, Option<&'static str>)>,
     messages: Vec<(&'static str, NetFace)>,
-    statics: Option<slot_store::Language>,
-    static_ids: Vec<TexId>,
+    statics: bool,
     forget: Vec<(TexId, u32, u32)>,
     forget_for: Option<String>,
     pool: Vec<TexId>,
@@ -75,10 +74,8 @@ impl NetworkSync {
         let Some(screen) = app.network_screen() else {
             return;
         };
-        if self.statics != Some(app.language()) {
-            self.statics = Some(app.language());
-            self.shown = None;
-            self.forget_for = None;
+        if !self.statics {
+            self.statics = true;
             self.load_statics(app, compositor);
         }
         let prompt = app.forget_prompt();
@@ -136,28 +133,27 @@ impl NetworkSync {
     }
 
     fn load_statics(&mut self, app: &mut App, compositor: &mut Compositor) {
-        let mut put = crate::frontend::texture_writer(compositor, &mut self.static_ids);
-        let mut up = |f: &UndoFace| (put(f.w, f.h, &f.rgba), f.w, f.h);
-        self.messages = [WIFI_OFF_MESSAGE, SCANNING_MESSAGE]
-            .map(|m| (m, up(&menu_detail_face(tr(m)))))
+        let mut up = |f: &UndoFace| (compositor.create_texture(f.w, f.h, &f.rgba), f.w, f.h);
+        self.messages = [t(WIFI_OFF_MESSAGE), t(SCANNING_MESSAGE)]
+            .map(|m| (m, up(&menu_detail_face(m))))
             .to_vec();
         app.set_network_icons(NetIcons {
             bars: [0, 1, 2, 3].map(|n| [false, true].map(|l| up(&net_bars_face(n, l)))),
             lock: [false, true].map(|l| up(&net_lock_face(l))),
         });
         let cancel = [false, true].map(|light| {
-            let [face, _] = prompt_legends(footer_ink(light), "Cancel", "Join");
+            let [face, _] = prompt_legends(footer_ink(light), t("Cancel"), t("Join"));
             let (id, w, _) = up(&face);
             (id, w)
         });
         let retry = [false, true].map(|light| {
-            let [_, face] = prompt_legends(footer_ink(light), "Cancel", "Retry");
+            let [_, face] = prompt_legends(footer_ink(light), t("Cancel"), t("Retry"));
             let (id, w, _) = up(&face);
             (id, w)
         });
         let mut word = |w: &str| {
             [false, true].map(|light| {
-                let [_, face] = prompt_legends(footer_ink(light), "Back", w);
+                let [_, face] = prompt_legends(footer_ink(light), t("Back"), w);
                 let (id, w, _) = up(&face);
                 (id, w)
             })
@@ -165,17 +161,14 @@ impl NetworkSync {
         app.set_network_legends(NetLegends {
             cancel,
             retry,
-            scan: word("Scan"),
-            join: word("Join"),
-            connect: word("Connect"),
-            disconnect: word("Disconnect"),
-            forget: word("Forget"),
+            scan: word(t("Scan")),
+            join: word(t("Join")),
+            connect: word(t("Connect")),
+            disconnect: word(t("Disconnect")),
+            forget: word(t("Forget")),
         });
-        let [no, yes] = prompt_legends(footer_ink(false), "Cancel", "Forget");
-        self.forget = [menu_face(tr("Forget")), no, yes]
-            .iter()
-            .map(&mut up)
-            .collect();
+        let [no, yes] = prompt_legends(footer_ink(false), t("Cancel"), t("Forget"));
+        self.forget = [menu_face(t("Forget")), no, yes].iter().map(&mut up).collect();
         app.set_forget_faces(self.forget.clone());
     }
 
@@ -189,10 +182,8 @@ impl NetworkSync {
             app.set_pair_faces(None);
             return;
         };
-        if self.statics != Some(app.language()) {
-            self.statics = Some(app.language());
-            self.shown = None;
-            self.forget_for = None;
+        if !self.statics {
+            self.statics = true;
             self.load_statics(app, compositor);
         }
         let mut at = 0;
@@ -228,7 +219,7 @@ impl NetworkSync {
             .lines
             .iter()
             .filter(|(_, text)| !text.is_empty())
-            .map(|(slot, text)| (*slot, up(&pair_face(tr(text), *slot, max_w))))
+            .map(|(slot, text)| (*slot, up(&pair_face(text, *slot, max_w))))
             .collect();
         app.set_pair_faces(Some(PairFaces { qr, lines }));
         self.pair = Some(now);
@@ -260,7 +251,7 @@ impl NetworkSync {
         };
         let face = toast_face_text(
             Toast::Forgotten,
-            &tr("{name} was forgotten").replace("{name}", name),
+            &slot_ui::lang::tf("{name} was forgotten", &[("name", name)]),
         );
         compositor.update_texture(tex, face.w, face.h, &face.rgba);
     }
@@ -312,7 +303,7 @@ impl NetworkSync {
         let pool = &mut self.pool;
         let mut at = 0;
         let canvas = app.canvas();
-        let tex = keyboard_faces(kb, canvas).upload(|f| {
+        let tex = keyboard_faces_on(kb, canvas, app.legends_light()).upload(|f| {
             let id = match pool.get(at) {
                 Some(&id) => {
                     compositor.update_texture(id, f.w, f.h, &f.rgba);

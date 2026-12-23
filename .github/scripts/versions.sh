@@ -1,34 +1,28 @@
 #!/usr/bin/env bash
-set -eu
+set -euo pipefail
 
 BASEOS_REPO="${BASEOS_REPO:-pvaibhav/BaseOS}"
-LIVE="${LIVE:-https://slot-cfw.fyi/versions.json}"
-
-slot_release() {
-  gh release view ${1:+"$1"} --repo "$SLOT_REPO" --json tagName,assets | jq '
-    .tagName as $t | ($t | ltrimstr("v")) as $v
-    | first(.assets[] | select(.name == "slot-\($t)-h700.zip"))
-    | {version: $v, tag: $t, zip: .name, size: .size, sha256: (.digest | ltrimstr("sha256:"))}'
-}
-
 if [ -n "${ZIP:-}" ]; then
   # The new release does not exist yet. Hash the exact artifact being published.
   [[ "$ZIP" =~ ^slot-v([0-9]{2}\.(0[1-9]|1[0-2])_(0[1-9]|[1-9][0-9]+))-h700\.zip$ ]] || exit 1
-  current=$(jq -n --arg v "${BASH_REMATCH[1]}" --arg zip "$ZIP" \
-    --argjson size "$(stat -c %s "$ZIP")" --arg sha "$(sha256sum "$ZIP" | cut -d' ' -f1)" \
-    '{version: $v, tag: ("v" + $v), zip: $zip, size: $size, sha256: $sha}')
-  stable=$current
+  version=${BASH_REMATCH[1]}
+  asset() {
+    local file=$1
+    unzip -tq "$file" >&2
+    jq -n --arg zip "$file" --argjson size "$(stat -c %s "$file")" \
+      --arg sha "$(sha256sum "$file" | cut -d' ' -f1)" '{zip: $zip, size: $size, sha256: $sha}'
+  }
+  ultra=$(asset "$ZIP")
+  core=$(asset "slot-v$version-core-h700.zip")
+  # 26.12_01 reads current directly. New builds also select an edition in stable.
+  current=$(jq -n --arg v "$version" --argjson ultra "$ultra" \
+    '{version: $v, tag: ("v" + $v)} + $ultra')
+  stable=$(jq -n --argjson current "$current" --argjson ultra "$ultra" --argjson core "$core" \
+    '$current + {ultra: $ultra, core: $core}')
 else
-  current=$(slot_release)
-  echo "$current" | jq -e '.sha256 | test("^[0-9a-f]{64}$")' > /dev/null
-
-  if [ -n "${STABLE_TAG:-}" ]; then
-    stable=$(slot_release "$STABLE_TAG")
-    echo "$stable" | jq -e '.sha256 | test("^[0-9a-f]{64}$")' > /dev/null
-  elif ! stable=$(curl -fsS "$LIVE" | jq -e '.stable | select(.version != null)'); then
-    echo "::error::No live stable entry and no STABLE_TAG; refusing to publish the latest release as stable"
-    exit 1
-  fi
+  # A site rebuild reads the manifest of the latest published release.
+  curl -fsSL "https://github.com/$SLOT_REPO/releases/latest/download/versions.json" -o "$OUT"
+  exit 0
 fi
 
 baseos_release() {
@@ -45,19 +39,11 @@ baseos_release() {
       }) | from_entries)}'
 }
 
-live_baseos() {
-  curl -fsS "$LIVE" | jq -e '.baseos | select(.version | test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))'
-}
-
-if ! baseos=$(baseos_release 2>/dev/null); then
-  echo "::warning::No usable stable BaseOS release in $BASEOS_REPO, using fallback if available"
-  if [ -n "${ZIP:-}" ]; then
-    baseos=null
-  else
-    baseos=$(live_baseos 2>/dev/null) || baseos=null
-  fi
+if ! baseos=$(baseos_release); then
+  echo "::warning::BaseOS metadata unavailable"
+  baseos=null
 fi
 
-jq -n --argjson stable "$stable" --argjson current "$current" --argjson baseos "$baseos" \
-  '{stable: $stable, current: $current} + (if $baseos == null then {} else {baseos: $baseos} end)' > "$OUT"
+jq -n --argjson current "$current" --argjson stable "$stable" --argjson baseos "$baseos" \
+  '{current: $current, stable: $stable} + (if $baseos == null then {} else {baseos: $baseos} end)' > "$OUT"
 cat "$OUT"

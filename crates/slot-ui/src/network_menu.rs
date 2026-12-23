@@ -64,7 +64,7 @@ fn frame_at(px: f32, glyphs: &[char]) -> Option<Frame> {
     let font = symbols_font()?;
     let (mut left, mut right, mut top, mut bottom) = (i32::MAX, i32::MIN, i32::MIN, i32::MAX);
     for &ch in glyphs {
-        let m = font.metrics(ch, px);
+        let m = crate::text::glyph_font(font, ch).metrics(ch, px);
         left = left.min(m.xmin);
         right = right.max(m.xmin + m.width as i32);
         top = top.max(m.ymin + m.height as i32);
@@ -91,7 +91,7 @@ fn glyph_face(ch: char, px: f32, glyphs: &[char], ink: [u8; 3]) -> UndoFace {
             h: 1,
         };
     };
-    let (m, cov) = font.rasterize(ch, px);
+    let (m, cov) = crate::text::glyph_font(font, ch).rasterize(ch, px);
     let x0 = m.xmin - f.left;
     let y0 = f.top - (m.ymin + m.height as i32);
     let mut rgba = vec![0u8; (f.w * f.h * 4) as usize];

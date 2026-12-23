@@ -12,11 +12,11 @@ use slot::video_mode::{video_mode_for, VideoMode, VIDEO_MODE_FILE};
 use slot_gfx::WHOLE_TEXTURE;
 use slot_input::{Action, Btn, RawEvent};
 use slot_retro::ButtonMask;
-use slot_store::{write_slot_state, Cart, Core, Platform, SlotState};
+use slot_store::{write_slot_state, Cart, Core, Platform, Shader, SlotState};
 use slot_ui::{
     board_at, board_in, grown, lid_at, lid_from, on_board, opening, shelf_cart_at, Canvas, Draw,
     Icon, Placed, TexId, BOARD_W, CART_H, CART_W, CHIP_H, CHIP_U, CHIP_V, CHIP_W, HINT_EDGE,
-    LID_TURN, MOUTH_H, OUT_H, OUT_W, SLIDE_UP, SOCKET_H, SOCKET_U, SOCKET_V, SOCKET_W, TURN_PAD,
+    LID_TURN, MOUTH_H, OUT_H, OUT_W, SLIDE_UP, SOCKET_H, SOCKET_W, TURN_PAD,
 };
 
 fn play(a: &mut App) {
@@ -746,6 +746,12 @@ fn both_b_and_menu_take_the_about_screen_back_to_the_quick_menu() {
     ] {
         let (mut s, _motor) = common::session_with_platform(d.path());
         s.app_mut().apply(slot_input::Action::QuickMenu);
+        for _ in 0..slot_ui::QuickRow::System.position(&[]) {
+            s.app_mut()
+                .apply(slot_input::Action::GbaDown(slot_input::Btn::Down));
+        }
+        s.app_mut()
+            .apply(slot_input::Action::GbaDown(slot_input::Btn::A));
         let hidden = s.app().hidden_rows();
         for _ in 0..slot_ui::QuickRow::About.position(&hidden) {
             s.app_mut()
@@ -785,7 +791,8 @@ fn booted_on_shelf(d: tempfile::TempDir) -> (tempfile::TempDir, App) {
 }
 
 fn let_it_close(app: &mut App) {
-    app.update(0.4);
+    // slotPlus 3.3: A's sparks, then the lid.
+    app.update(0.7);
 }
 
 fn let_it_hop(app: &mut App) {
@@ -798,12 +805,17 @@ fn choosing_mgba_on_a_game_boy_cart_writes_it() {
     fake_picker_faces(&mut app);
     app.apply(Action::GbaDown(Btn::Start));
     let_it_hop(&mut app);
+    // slotPlus 3.3: three sockets in a row along the foot: mGBA, armGBA, Gambatte.
     app.apply(Action::GbaDown(Btn::Right));
     assert_eq!(
         app.core_picker(),
         Some(Core::Gambatte),
-        "right from Gambatte wrapped round"
+        "Gambatte is the last of the row; Right stays"
     );
+    app.apply(Action::GbaDown(Btn::Up));
+    assert_eq!(app.core_picker(), Some(Core::Gambatte), "a row has no top");
+    app.apply(Action::GbaDown(Btn::Left));
+    assert_eq!(app.core_picker(), Some(Core::Armgba));
     let_it_hop(&mut app);
     app.apply(Action::GbaDown(Btn::Left));
     assert_eq!(app.core_picker(), Some(Core::Mgba));
@@ -850,12 +862,13 @@ fn choosing_a_core_writes_it_and_closes() {
     let (d, mut app) = on_shelf(&["Emerald", "Zzz"]);
     fake_picker_faces(&mut app);
     app.apply(Action::GbaDown(Btn::Start));
+    // slotPlus 3.3: right from mGBA is armGBA, at the top of the GBA's triangle.
     app.apply(Action::GbaDown(Btn::Right));
     app.apply(Action::GbaDown(Btn::A));
 
     assert_eq!(
         slot_store::core_for_platform(d.path(), "Emerald", Platform::Gba, Core::Mgba),
-        Core::Gpsp
+        Core::Armgba
     );
     assert_eq!(
         slot_store::core_for_platform(d.path(), "Zzz", Platform::Gba, Core::Mgba),
@@ -868,6 +881,29 @@ fn choosing_a_core_writes_it_and_closes() {
         None,
         "the picker stayed open after a choice"
     );
+}
+
+/// slotPlus 3.3: A solders the chip in with a sizzle, and the lid waits for the sparks; B
+/// goes back quietly.
+#[test]
+fn a_sizzles_as_the_chip_is_soldered_in_and_b_is_quiet() {
+    let (_d, mut app) = on_shelf(&["Emerald", "Zzz"]);
+    fake_picker_faces(&mut app);
+    app.apply(Action::GbaDown(Btn::Start));
+    app.update(0.6);
+    let _ = app.take_sfx();
+    app.apply(Action::GbaDown(Btn::A));
+    assert_eq!(app.take_sfx(), Some(Sfx::Solder));
+    app.update(0.25);
+    assert!(app.core_picker().is_some(), "the lid came down before the sparks were done");
+    let_it_close(&mut app);
+    assert_eq!(app.core_picker(), None);
+
+    app.apply(Action::GbaDown(Btn::Start));
+    app.update(0.6);
+    let _ = app.take_sfx();
+    app.apply(Action::GbaDown(Btn::B));
+    assert_eq!(app.take_sfx(), None);
 }
 
 #[test]
@@ -910,6 +946,10 @@ fn the_chip_goes_where_the_arrow_points_and_does_not_wrap() {
         "the shelf shook as well as the chip"
     );
 
+    // slotPlus 3.3: along the triangle, mGBA, armGBA, gpSP.
+    app.apply(Action::GbaDown(Btn::Right));
+    assert_eq!(app.core_picker(), Some(Core::Armgba));
+    let_it_hop(&mut app);
     app.apply(Action::GbaDown(Btn::Right));
     assert_eq!(app.core_picker(), Some(Core::Gpsp));
     let_it_hop(&mut app);
@@ -942,7 +982,7 @@ fn back_mid_hop_turns_round_and_onward_does_nothing() {
     app.update(0.05);
 
     app.apply(Action::GbaDown(Btn::Right));
-    assert_eq!(app.core_picker(), Some(Core::Gpsp));
+    assert_eq!(app.core_picker(), Some(Core::Armgba));
     assert_eq!(
         app.core_picker_chip().unwrap().shake,
         0.0,
@@ -967,7 +1007,7 @@ fn a_mid_hop_writes_where_the_chip_is_heading() {
     app.apply(Action::GbaDown(Btn::A));
     assert_eq!(
         slot_store::core_for_platform(d.path(), "Emerald", Platform::Gba, Core::Mgba),
-        Core::Gpsp
+        Core::Armgba
     );
 }
 
@@ -993,7 +1033,9 @@ fn presses_during_the_close_and_keys_the_picker_does_not_use_do_nothing() {
     let (d, mut app) = on_shelf(&["Emerald", "Zzz"]);
     fake_picker_faces(&mut app);
     app.apply(Action::GbaDown(Btn::Start));
-    for key in [Btn::Up, Btn::Down, Btn::Start, Btn::Select] {
+    // slotPlus 3.3: Up and Down are the GBA triangle's (to armGBA at its top), and Down is
+    // refused from a bottom socket; Start and SELECT still do nothing to the chip.
+    for key in [Btn::Down, Btn::Start, Btn::Select] {
         app.apply(Action::GbaDown(key));
         assert_eq!(
             app.core_picker(),
@@ -1185,8 +1227,11 @@ fn alpha_of(out: &[Draw], want: TexId) -> Option<f32> {
 
 fn assert_parts_on_board(out: &[Draw], f: &PickerFaces, board: Placed, when: &str) {
     let zoom = board.w / BOARD_W as f32;
+    // slotPlus 3.3: the GBA's three sockets in a triangle; the faces are mGBA's (bottom
+    // left) and gpSP's (bottom right).
     for (i, socket) in f.sockets.iter().enumerate() {
-        let (x, y) = on_board(board, SOCKET_U[i], SOCKET_V);
+        let (u, v) = slot_ui::GBA_SEATS.socket_uv([0, 2][i], 3);
+        let (x, y) = on_board(board, u, v);
         let (_, at) = tex_at(out, *socket).unwrap_or_else(|| panic!("a socket is missing {when}"));
         assert!(
             near(
@@ -1201,7 +1246,8 @@ fn assert_parts_on_board(out: &[Draw], f: &PickerFaces, board: Placed, when: &st
             "socket {i} at {at:?} {when}"
         );
     }
-    let (cx, cy) = on_board(board, CHIP_U[0], CHIP_V);
+    let (u, v) = slot_ui::GBA_SEATS.chip_uv(0, 3);
+    let (cx, cy) = on_board(board, u, v);
     let want_chip = grown(
         Placed {
             x: cx,
@@ -1295,7 +1341,8 @@ fn the_open_cart_rests_over_the_shelf_with_its_lid_turned() {
     assert!(board_i > mouth, "the board is drawn under the shelf");
 
     for (i, socket) in f.sockets.iter().enumerate() {
-        let (x, y) = on_board(rest, SOCKET_U[i], SOCKET_V);
+        let (u, v) = slot_ui::GBA_SEATS.socket_uv([0, 2][i], 3);
+        let (x, y) = on_board(rest, u, v);
         let (_, at) = tex_at(&out, *socket).expect("a socket is missing");
         assert!(
             near(at, [x.round(), y.round(), SOCKET_W as f32, SOCKET_H as f32]),
@@ -1306,7 +1353,8 @@ fn the_open_cart_rests_over_the_shelf_with_its_lid_turned() {
     let (chip_i, chip, chip_turn) =
         turned_at(&out, f.chips[0]).expect("the chip is not seated in mGBA");
     assert_eq!(chip_turn, 0.0, "a seated chip is tipped");
-    let (cx, cy) = on_board(rest, CHIP_U[0], CHIP_V);
+    let (u, v) = slot_ui::GBA_SEATS.chip_uv(0, 3);
+    let (cx, cy) = on_board(rest, u, v);
     let want_chip = grown(
         Placed {
             x: cx,
@@ -1473,11 +1521,15 @@ fn the_seated_chip_moves_to_the_socket_it_hopped_to() {
     let f = fake_picker_faces(&mut app);
     app.apply(Action::GbaDown(Btn::Start));
     let_it_open(&mut app);
+    // slotPlus 3.3: gpSP is two along the triangle.
+    app.apply(Action::GbaDown(Btn::Right));
+    let_it_hop(&mut app);
     app.apply(Action::GbaDown(Btn::Right));
     let_it_hop(&mut app);
     let out = frame(&app);
 
-    let (x, y) = on_board(board_at(Canvas::FRAMED, 1.0), CHIP_U[1], CHIP_V);
+    let (u, v) = slot_ui::GBA_SEATS.chip_uv(2, 3);
+    let (x, y) = on_board(board_at(Canvas::FRAMED, 1.0), u, v);
     let want = grown(
         Placed {
             x,
@@ -1897,10 +1949,70 @@ fn session_playing(root: &Path) -> Session {
     s
 }
 
-const GB_WINDOW: [f32; 4] = [40.0 / 240.0, 8.0 / 160.0, 160.0 / 240.0, 144.0 / 160.0];
+const GB_WINDOW: [f32; 4] = [40.0 / 240.0, 0.0, 160.0 / 240.0, 1.0];
 
 fn pad(s: &Session) -> u16 {
     s.emu().expect("no core in the slot").input().0
+}
+
+/// slotPlus 3.4: PokeDaisy's games don't link: its Pokémon would otherwise take the Pokémon
+/// link, which reloads the game on armGBA, a core the PokeDaisy shelf doesn't run.
+#[test]
+fn a_pokedaisy_game_has_no_link() {
+    let d = root_with_one_cart("PokeDaisy", "Pokemon Sapphire.gba");
+    let mut s = session_playing(d.path());
+    s.app_mut().apply(slot_input::Action::GameMenu);
+    assert_eq!(s.app().game_menu(), None, "the link screen opened");
+    assert_eq!(s.app().toast(), Some(slot_ui::Toast::NoLink));
+}
+
+/// slotPlus 3.4: a PokeDaisy game keeps the audio output open, as its companion's silence let
+/// it go and its coming back lost the game's sound. Other games let it go after silence.
+#[test]
+fn a_pokedaisy_game_keeps_the_audio_output_open() {
+    let d = root_with_one_cart("PokeDaisy", "Pokemon Platinum.nds");
+    let s = session_playing(d.path());
+    assert!(s.app().expects_sound(), "PokeDaisy DS");
+    let d = root_with_one_cart("PokeDaisy", "Pokemon Sapphire.gba");
+    let s = session_playing(d.path());
+    assert!(s.app().expects_sound(), "PokeDaisy GBA");
+    let d = common::tmp_root_with_carts(&["Zzz"]);
+    let s = session_playing(d.path());
+    assert!(!s.app().expects_sound(), "a GBA game");
+}
+
+/// slotPlus 3.4: a PokeDaisy DS game's own controls: L2 (its companion), R2 (the other screen)
+/// and SELECT with the D-pad and A (its stylus) reach it, not slot's shortcuts on them.
+/// Elsewhere L2 stays Rewind.
+#[test]
+fn l2_r2_and_the_stylus_reach_a_pokedaisy_ds_game_and_not_a_gba_one() {
+    let d = root_with_one_cart("PokeDaisy", "Pokemon Platinum.nds");
+    let mut s = session_playing(d.path());
+    assert_eq!(s.app().core(), Core::PokedaisyNds);
+    s.feed([RawEvent::Down(Btn::L2)], 100);
+    assert_ne!(pad(&s) & ButtonMask::L2, 0, "L2 didn't reach the DS game");
+    s.feed([RawEvent::Up(Btn::L2)], 120);
+    assert_eq!(pad(&s) & ButtonMask::L2, 0, "L2 stayed held");
+    s.feed([RawEvent::Down(Btn::R2)], 200);
+    assert_ne!(pad(&s) & ButtonMask::R2, 0, "R2 didn't reach the DS game");
+    s.feed([RawEvent::Up(Btn::R2)], 220);
+    // Its stylus: SELECT held, the D-pad moves the pen and A touches.
+    s.feed([RawEvent::Down(Btn::Select)], 1000);
+    s.feed([RawEvent::Down(Btn::Up)], 1300);
+    let stylus = ButtonMask::SELECT | ButtonMask::UP;
+    assert_eq!(pad(&s) & stylus, stylus, "SELECT + Up didn't reach the DS game");
+    s.feed([RawEvent::Up(Btn::Up)], 1400);
+    s.feed([RawEvent::Down(Btn::A)], 1500);
+    let touch = ButtonMask::SELECT | ButtonMask::A;
+    assert_eq!(pad(&s) & touch, touch, "SELECT + A didn't reach the DS game");
+    s.feed([RawEvent::Up(Btn::A)], 1600);
+    s.feed([RawEvent::Up(Btn::Select)], 1700);
+
+    let d = common::tmp_root_with_carts(&["Zzz"]);
+    let mut s = session_playing(d.path());
+    s.feed([RawEvent::Down(Btn::L2)], 100);
+    assert_eq!(pad(&s) & ButtonMask::L2, 0, "L2 reached a GBA game");
+    s.feed([RawEvent::Up(Btn::L2)], 120);
 }
 
 #[test]
@@ -1941,6 +2053,75 @@ fn l_and_r_change_the_mode_on_a_game_boy_cart_and_not_on_a_gba_one() {
         s.app().source_rect(),
         WHOLE_TEXTURE,
         "a GBA picture moved when its shoulders were pressed"
+    );
+}
+
+fn tmp_root_with_gg_carts(stems: &[&str]) -> tempfile::TempDir {
+    let d = common::tmp_root_with_gb_carts(&[]);
+    for stem in stems {
+        let path = d.path().join("Games").join("GG").join(format!("{stem}.gg"));
+        std::fs::write(path, vec![0u8; 0x8000]).expect("write rom");
+    }
+    d
+}
+
+#[test]
+fn l_and_r_change_the_mode_on_a_game_gear_cart() {
+    let d = tmp_root_with_gg_carts(&["Sonic Chaos", "Zzz"]);
+    let mut s = session_playing(d.path());
+    assert_eq!(s.app().core(), Core::Gearsystem);
+    assert_eq!(
+        s.app().source_rect(),
+        WHOLE_TEXTURE,
+        "it did not open actual size"
+    );
+
+    s.feed([RawEvent::Down(Btn::L1)], 100);
+    assert_eq!(
+        s.app().source_rect(),
+        [40.0 / 240.0, 8.0 / 160.0, 160.0 / 240.0, 144.0 / 160.0],
+        "L did not stretch the 160x144 picture to fill the screen"
+    );
+    assert_eq!(pad(&s) & ButtonMask::L, 0, "L reached the game as well");
+    s.feed([RawEvent::Up(Btn::L1)], 120);
+
+    s.feed([RawEvent::Down(Btn::R1)], 200);
+    assert_eq!(
+        s.app().source_rect(),
+        WHOLE_TEXTURE,
+        "R did not give it back"
+    );
+    assert_eq!(pad(&s) & ButtonMask::R, 0, "R reached the game as well");
+}
+
+#[test]
+fn select_never_reaches_gearsystem_where_it_would_reset_the_console() {
+    let d = tmp_root_with_gg_carts(&["Sonic Chaos", "Zzz"]);
+    let mut s = session_playing(d.path());
+    // A tap of SELECT is handed to the game when it is let go, once Slot
+    // knows it did not start a shortcut.
+    s.feed([RawEvent::Down(Btn::Select)], 100);
+    s.feed([RawEvent::Up(Btn::Select)], 120);
+    assert_eq!(pad(&s) & ButtonMask::SELECT, 0, "SELECT reached the core");
+
+    s.feed([RawEvent::Down(Btn::Start)], 200);
+    assert_ne!(
+        pad(&s) & ButtonMask::START,
+        0,
+        "START did not reach the core"
+    );
+    s.feed([RawEvent::Up(Btn::Start)], 220);
+    s.feed([RawEvent::Down(Btn::A)], 300);
+    s.feed([RawEvent::Down(Btn::B)], 310);
+    assert_ne!(
+        pad(&s) & ButtonMask::A,
+        0,
+        "A (button 2) did not reach the core"
+    );
+    assert_ne!(
+        pad(&s) & ButtonMask::B,
+        0,
+        "B (button 1) did not reach the core"
     );
 }
 
@@ -2192,6 +2373,33 @@ fn the_colour_shortcut_flips_only_the_system_that_is_playing() {
 }
 
 #[test]
+fn a_game_boy_color_game_keeps_its_own_colour_and_shader() {
+    use slot_store::Shader;
+    let d = common::tmp_root_with_gbc_carts(&["Crystal", "Oracle"]);
+    let (mut s, _motor) = common::session_with_platform(d.path());
+    s.app_mut().apply(slot_input::Action::Insert);
+    s.app_mut()
+        .apply(slot_input::Action::ColourCorrectionToggle);
+    s.app_mut().apply(slot_input::Action::ShaderNext);
+    let saved = slot_store::read_slot_state(d.path());
+    assert_eq!(
+        (
+            saved.colour_correction_gba,
+            saved.colour_correction_gb,
+            saved.colour_correction_gbc
+        ),
+        (false, false, true),
+        "a Game Boy Color game's colour shortcut did not land on GBC alone"
+    );
+    assert_eq!(
+        (saved.shader_gb, saved.shader_gbc),
+        (Shader::Simpletex, Shader::Shimmerless),
+        "a Game Boy Color game's shader shortcut did not land on GBC alone"
+    );
+    assert_eq!(s.app().screen_shader(), Shader::Shimmerless);
+}
+
+#[test]
 fn the_colour_shortcut_names_the_state_it_arrived_at() {
     let d = common::tmp_root_with_carts(&["Emerald", "Fusion"]);
     let (mut s, _motor) = common::session_with_platform(d.path());
@@ -2304,4 +2512,669 @@ fn the_shelf_name_is_set_at_the_letters_size_on_its_baseline() {
         slot_ui::slot_name_y(slot_ui::Canvas::FRAMED) + slot_ui::HINT_H as f32,
         "the shelf name left the title's baseline"
     );
+}
+
+#[test]
+fn the_shader_shortcut_steps_the_seated_carts_shader_both_ways_and_names_it() {
+    let d = common::tmp_root_with_carts(&["Emerald", "Fusion"]);
+    let (mut s, _motor) = common::session_with_platform(d.path());
+    s.app_mut().apply(slot_input::Action::Insert);
+    use slot_store::Shader;
+    for (action, want, said) in [
+        (
+            slot_input::Action::ShaderNext,
+            Shader::Dot,
+            slot_ui::Toast::ShaderDot,
+        ),
+        (
+            slot_input::Action::ShaderNext,
+            Shader::Shimmerless,
+            slot_ui::Toast::ShaderShimmerless,
+        ),
+        (
+            slot_input::Action::ShaderNext,
+            Shader::Off,
+            slot_ui::Toast::ShaderOff,
+        ),
+        (
+            slot_input::Action::ShaderPrev,
+            Shader::Shimmerless,
+            slot_ui::Toast::ShaderShimmerless,
+        ),
+        (
+            slot_input::Action::ShaderPrev,
+            Shader::Dot,
+            slot_ui::Toast::ShaderDot,
+        ),
+        (
+            slot_input::Action::ShaderPrev,
+            Shader::Grid,
+            slot_ui::Toast::ShaderGrid,
+        ),
+        (
+            slot_input::Action::ShaderPrev,
+            Shader::Lcd3x,
+            slot_ui::Toast::ShaderLcd3x,
+        ),
+    ] {
+        s.app_mut().apply(action);
+        assert_eq!(
+            slot_store::read_slot_state(d.path()).shader_gba,
+            want,
+            "{action:?}"
+        );
+        assert_eq!(s.app().toast(), Some(said), "{action:?}");
+    }
+    assert_eq!(
+        slot_store::read_slot_state(d.path()).shader_gb,
+        Shader::Simpletex,
+        "a GBA cart moved the Game Boy shader"
+    );
+}
+
+fn root_with_one_cart(dir: &str, file: &str) -> tempfile::TempDir {
+    let d = common::tmp_root_with_gb_carts(&[]);
+    std::fs::write(
+        d.path().join("Games").join(dir).join(file),
+        vec![0u8; 0x10000],
+    )
+    .expect("write rom");
+    d
+}
+
+#[test]
+fn the_shader_shortcut_steps_only_the_wonderswan_shader_in_a_wonderswan_game() {
+    let d = root_with_one_cart("WS", "Klonoa.ws");
+    let mut s = session_playing(d.path());
+    assert_eq!(s.app().screen_shader(), Shader::Simpletex);
+    s.app_mut().apply(slot_input::Action::ShaderNext);
+    let after = slot_store::read_slot_state(d.path());
+    assert_eq!(after.shader_ws, Shader::Shimmerless);
+    assert_eq!(s.app().screen_shader(), Shader::Shimmerless);
+    assert_eq!(
+        (after.shader_gb, after.shader_gba, after.shader_lynx),
+        (Shader::Simpletex, Shader::Grid, Shader::Grid),
+        "a WonderSwan game moved another system's shader"
+    );
+}
+
+#[test]
+fn the_shader_shortcut_steps_only_the_lynx_shader_in_a_lynx_game() {
+    let d = root_with_one_cart("Lynx", "Klax.lnx");
+    let mut s = session_playing(d.path());
+    assert_eq!(s.app().screen_shader(), Shader::Grid);
+    s.app_mut().apply(slot_input::Action::ShaderPrev);
+    let after = slot_store::read_slot_state(d.path());
+    assert_eq!(after.shader_lynx, Shader::Lcd3x);
+    assert_eq!(s.app().screen_shader(), Shader::Lcd3x);
+    assert_eq!(
+        (after.shader_gba, after.shader_gb, after.shader_ws),
+        (Shader::Grid, Shader::Simpletex, Shader::Simpletex),
+        "a Lynx game moved another system's shader"
+    );
+}
+
+#[test]
+fn the_shader_shortcut_steps_only_the_game_gear_shader_in_a_game_gear_game() {
+    let d = root_with_one_cart("GG", "Columns.gg");
+    let mut s = session_playing(d.path());
+    assert_eq!(s.app().screen_shader(), Shader::Simpletex);
+    s.app_mut().apply(slot_input::Action::ShaderPrev);
+    let after = slot_store::read_slot_state(d.path());
+    assert_eq!(after.shader_gg, Shader::Grid);
+    assert_eq!(s.app().screen_shader(), Shader::Grid);
+    assert_eq!(
+        after.shader_gb,
+        Shader::Simpletex,
+        "a Game Gear game moved the Game Boy shader"
+    );
+}
+
+#[test]
+fn the_shader_shortcut_steps_only_the_neogeo_pocket_shader_in_a_pocket_game() {
+    let d = root_with_one_cart("NGP", "Metal Slug.ngp");
+    let mut s = session_playing(d.path());
+    assert_eq!(s.app().core(), Core::Ngp);
+    assert_eq!(s.app().screen_shader(), Shader::Simpletex);
+    s.app_mut().apply(slot_input::Action::ShaderPrev);
+    let after = slot_store::read_slot_state(d.path());
+    assert_eq!(after.shader_ngp, Shader::Grid);
+    assert_eq!(
+        (after.shader_gb, after.shader_gg),
+        (Shader::Simpletex, Shader::Simpletex),
+        "a Pocket game moved another system's shader"
+    );
+}
+
+#[test]
+fn l_and_r_change_the_mode_on_a_neogeo_pocket_cart_and_never_reach_the_core() {
+    let d = root_with_one_cart("NGP", "Metal Slug.ngp");
+    let mut s = session_playing(d.path());
+    assert_eq!(s.app().source_rect(), WHOLE_TEXTURE);
+    s.feed([RawEvent::Down(Btn::L1)], 100);
+    assert_ne!(s.app().source_rect(), WHOLE_TEXTURE, "L did not stretch it");
+    assert_eq!(pad(&s) & ButtonMask::L, 0, "L reached the game as well");
+    s.feed([RawEvent::Up(Btn::L1)], 120);
+    s.feed([RawEvent::Down(Btn::R1)], 200);
+    assert_eq!(
+        s.app().source_rect(),
+        WHOLE_TEXTURE,
+        "R did not give it back"
+    );
+    assert_eq!(pad(&s) & ButtonMask::R, 0, "R reached the game as well");
+    s.feed([RawEvent::Up(Btn::R1)], 220);
+    s.feed([RawEvent::Down(Btn::Start)], 300);
+    assert_ne!(
+        pad(&s) & ButtonMask::START,
+        0,
+        "START (Option) did not reach the core"
+    );
+}
+
+#[test]
+fn a_hucard_turns_over_before_it_goes_in_and_back_after_it_comes_out() {
+    let d = root_with_one_cart("TG16", "Bonk's Adventure.pce");
+    std::fs::write(d.path().join("Games/TG16/R-Type.pce"), vec![0u8; 0x10000]).unwrap();
+    common::clocked(d.path());
+    let mut s = Session::boot(d.path().to_path_buf());
+    assert_eq!(s.app().turn(), 0.0, "turned on the shelf");
+    s.feed([RawEvent::Down(Btn::A)], 16);
+    s.feed([RawEvent::Up(Btn::A)], 32);
+    let mut last = 0.0;
+    let mut turned_by = None;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !matches!(s.app().phase(), Phase::Playing { .. }) {
+        assert!(Instant::now() < deadline, "the card never seated");
+        let (turn, seat) = (s.app().turn(), s.app().seat());
+        assert!(turn >= last, "the turn went backwards going in");
+        if seat > 0.0 {
+            assert_eq!(turn, 1.0, "it started going in before it had turned over");
+        }
+        if turn >= 1.0 && turned_by.is_none() {
+            turned_by = Some(seat);
+        }
+        last = turn;
+        s.update(1.0 / 60.0);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(
+        turned_by.is_some_and(|seat| seat < 0.01),
+        "the turn was not done before it went in: {turned_by:?}"
+    );
+    assert_eq!(s.app().turn(), 1.0, "a seated HuCard is upside down");
+
+    s.app_mut().apply(slot_input::Action::Eject);
+    let mut was_out = false;
+    let mut last = 1.0;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !matches!(s.app().phase(), Phase::Shelf) {
+        assert!(Instant::now() < deadline, "the card never came back");
+        let (turn, seat) = (s.app().turn(), s.app().seat());
+        assert!(turn <= last, "the turn went backwards coming out");
+        if turn < 1.0 {
+            assert_eq!(seat, 0.0, "it turned back before it was out of the slot");
+            was_out = true;
+        }
+        last = turn;
+        s.update(1.0 / 60.0);
+    }
+    assert!(was_out, "it never turned back");
+    assert_eq!(s.app().turn(), 0.0);
+}
+
+#[test]
+fn other_carts_never_turn() {
+    let d = common::tmp_root_with_carts(&["Emerald", "Zzz"]);
+    let mut s = session_playing(d.path());
+    assert_eq!(s.app().turn(), 0.0);
+    s.app_mut().apply(slot_input::Action::Eject);
+    for _ in 0..120 {
+        assert_eq!(s.app().turn(), 0.0);
+        s.update(1.0 / 60.0);
+    }
+}
+
+#[test]
+fn the_shader_shortcut_steps_only_the_turbografx_shader_in_a_hucard_game() {
+    let d = root_with_one_cart("TG16", "Bonk's Adventure.pce");
+    let mut s = session_playing(d.path());
+    assert_eq!(s.app().core(), Core::Pce);
+    assert_eq!(s.app().screen_shader(), Shader::Grid);
+    s.app_mut().apply(slot_input::Action::ShaderPrev);
+    let after = slot_store::read_slot_state(d.path());
+    assert_eq!(after.shader_tg16, Shader::Lcd3x);
+    assert_eq!(
+        (after.shader_gba, after.shader_ngp),
+        (Shader::Grid, Shader::Simpletex),
+        "a HuCard game moved another system's shader"
+    );
+}
+
+#[test]
+fn l_and_r_change_the_mode_on_a_hucard_and_select_and_run_reach_the_core() {
+    let d = root_with_one_cart("TG16", "Bonk's Adventure.pce");
+    let mut s = session_playing(d.path());
+    let actual = s.app().source_rect();
+    s.feed([RawEvent::Down(Btn::L1)], 100);
+    assert_ne!(s.app().source_rect(), actual, "L did not stretch it");
+    assert_eq!(pad(&s) & ButtonMask::L, 0, "L reached the game as well");
+    s.feed([RawEvent::Up(Btn::L1)], 120);
+    s.feed([RawEvent::Down(Btn::R1)], 200);
+    assert_eq!(s.app().source_rect(), actual, "R did not give it back");
+    assert_eq!(pad(&s) & ButtonMask::R, 0, "R reached the game as well");
+    s.feed([RawEvent::Up(Btn::R1)], 220);
+    // A tap of SELECT, which is held back only as long as it may be a chord.
+    s.feed([RawEvent::Down(Btn::Select)], 300);
+    s.feed([RawEvent::Up(Btn::Select)], 340);
+    assert_ne!(
+        pad(&s) & ButtonMask::SELECT,
+        0,
+        "SELECT did not reach the core"
+    );
+    s.feed([RawEvent::Down(Btn::Start)], 600);
+    assert_ne!(pad(&s) & ButtonMask::START, 0, "RUN did not reach the core");
+}
+
+#[test]
+fn powering_off_stops_neopop_first_so_it_can_write_its_save() {
+    let d = root_with_one_cart("NGP", "Metal Slug.ngp");
+    let mut s = session_playing(d.path());
+    assert!(s.emu().is_some());
+    s.poweroff();
+    assert!(
+        s.emu().is_none(),
+        "the Pocket core was still running at power off"
+    );
+}
+
+#[test]
+fn restarting_stops_neopop_first_too() {
+    let d = root_with_one_cart("NGP", "Metal Slug.ngp");
+    let mut s = session_playing(d.path());
+    assert!(s.emu().is_some());
+    s.restart();
+    assert!(
+        s.emu().is_none(),
+        "the Pocket core was still running at restart"
+    );
+}
+
+#[test]
+fn powering_off_leaves_a_core_that_hands_over_its_saves_alone() {
+    let d = common::tmp_root_with_gb_carts(&["Tetris", "Zzz"]);
+    let mut s = session_playing(d.path());
+    s.poweroff();
+    assert!(s.emu().is_some());
+}
+
+#[test]
+fn the_lcd_shader_draws_lcd3x_on_a_3_by_2_panel_and_the_grid_lcd_elsewhere() {
+    let d = common::tmp_root_with_carts(&["Emerald"]);
+    let (mut s, _motor) = common::session_with_platform(d.path());
+    s.app_mut().apply(slot_input::Action::Insert);
+    s.app_mut().apply(slot_input::Action::ShaderPrev);
+    assert_eq!(s.app().screen_shader(), slot_store::Shader::Lcd3x);
+    for (panel, want) in [
+        ((720, 480), slot_gfx::ScreenEffect::Lcd3x),
+        ((640, 480), slot_gfx::ScreenEffect::LcdGrid),
+        ((1024, 768), slot_gfx::ScreenEffect::LcdGrid),
+        ((720, 480), slot_gfx::ScreenEffect::Lcd3x),
+    ] {
+        s.app_mut().set_panel(panel);
+        assert_eq!(s.app().screen_effect(), want, "{panel:?}");
+    }
+}
+
+#[test]
+fn the_shader_shortcut_does_nothing_on_the_shelf() {
+    let d = common::tmp_root_with_carts(&["Emerald", "Fusion"]);
+    let (mut s, _motor) = common::session_with_platform(d.path());
+    let before = slot_store::read_slot_state(d.path());
+    s.app_mut().apply(slot_input::Action::ShaderNext);
+    let after = slot_store::read_slot_state(d.path());
+    assert_eq!(
+        (after.shader_gba, after.shader_gb),
+        (before.shader_gba, before.shader_gb)
+    );
+    assert_eq!(s.app().toast(), None);
+}
+
+#[test]
+fn the_shader_shortcut_does_nothing_in_the_save_state_switcher() {
+    let d = common::tmp_root_with_carts(&["Emerald", "Fusion"]);
+    slot_store::StateRing::new(d.path(), Platform::Gba, Core::Mgba, "Emerald")
+        .push(&[1u8; 64], b"png", "2026-08-09_00-00-00")
+        .unwrap();
+    let mut a = common::app_in_switcher(d.path(), "Emerald");
+    assert!(matches!(a.phase(), Phase::Polaroids { .. }));
+    let before = slot_store::read_slot_state(d.path()).shader_gba;
+    a.apply(Action::ShaderNext);
+    a.apply(Action::ShaderPrev);
+    a.apply(Action::ShaderPrev);
+    assert_eq!(slot_store::read_slot_state(d.path()).shader_gba, before);
+    assert_eq!(a.toast(), None);
+}
+
+/// slotPlus: a WonderSwan cart has one core, but START still turns it over to show its
+/// board, and A or B puts it back without writing a core for the game.
+#[test]
+fn start_on_a_wonderswan_cart_shows_its_board_alone() {
+    let d = common::tmp_root_with_carts(&[]);
+    let ws = d.path().join("Games/WS");
+    std::fs::create_dir_all(&ws).unwrap();
+    for stem in ["Gunpey", "Klonoa"] {
+        std::fs::write(ws.join(format!("{stem}.ws")), vec![0u8; 0x10000]).unwrap();
+    }
+    let (d, mut app) = booted_on_shelf(d);
+    fake_picker_faces(&mut app);
+    assert_eq!(app.selected_cart().map(|c| c.platform), Some(Platform::Ws));
+    app.apply(Action::GbaDown(Btn::Start));
+    assert_eq!(app.core_picker(), Some(Core::Cygne));
+    let_it_hop(&mut app);
+    app.apply(Action::GbaDown(Btn::Right));
+    assert_eq!(app.core_picker(), Some(Core::Cygne));
+    app.apply(Action::GbaDown(Btn::A));
+    let_it_close(&mut app);
+    let_it_close(&mut app);
+    assert_eq!(app.core_picker(), None);
+    assert!(!d.path().join(slot_store::SELECTED_CORE_FILE).exists());
+}
+
+/// slotPlus: so does a Game Gear cart.
+#[test]
+fn start_on_a_game_gear_cart_shows_its_board_alone() {
+    let d = common::tmp_root_with_carts(&[]);
+    let gg = d.path().join("Games/GG");
+    std::fs::create_dir_all(&gg).unwrap();
+    for stem in ["Sonic & Tails", "Shinobi"] {
+        std::fs::write(gg.join(format!("{stem}.gg")), vec![0u8; 0x10000]).unwrap();
+    }
+    let (d, mut app) = booted_on_shelf(d);
+    fake_picker_faces(&mut app);
+    assert_eq!(app.selected_cart().map(|c| c.platform), Some(Platform::Gg));
+    app.apply(Action::GbaDown(Btn::Start));
+    assert_eq!(app.core_picker(), Some(Core::Gearsystem));
+    let_it_hop(&mut app);
+    app.apply(Action::GbaDown(Btn::B));
+    let_it_close(&mut app);
+    let_it_close(&mut app);
+    assert_eq!(app.core_picker(), None);
+    assert!(!d.path().join(slot_store::SELECTED_CORE_FILE).exists());
+}
+
+/// slotPlus: and a NeoGeo Pocket pak.
+#[test]
+fn start_on_a_neogeo_pocket_cart_shows_its_board_alone() {
+    let d = common::tmp_root_with_carts(&[]);
+    let ngp = d.path().join("Games/NGP");
+    std::fs::create_dir_all(&ngp).unwrap();
+    for stem in ["Metal Slug 1st Mission", "SNK vs. Capcom"] {
+        std::fs::write(ngp.join(format!("{stem}.ngc")), vec![0u8; 0x10000]).unwrap();
+    }
+    let (d, mut app) = booted_on_shelf(d);
+    fake_picker_faces(&mut app);
+    assert_eq!(app.selected_cart().map(|c| c.platform), Some(Platform::Ngp));
+    app.apply(Action::GbaDown(Btn::Start));
+    assert_eq!(app.core_picker(), Some(Core::Ngp));
+    let_it_hop(&mut app);
+    app.apply(Action::GbaDown(Btn::B));
+    let_it_close(&mut app);
+    let_it_close(&mut app);
+    assert_eq!(app.core_picker(), None);
+    assert!(!d.path().join(slot_store::SELECTED_CORE_FILE).exists());
+}
+
+/// slotPlus: and a DS card.
+#[test]
+fn start_on_a_ds_card_shows_its_board_alone() {
+    let d = common::tmp_root_with_carts(&[]);
+    let nds = d.path().join("Games/NDS");
+    std::fs::create_dir_all(&nds).unwrap();
+    for stem in ["Mario Kart DS", "Animal Crossing - Wild World"] {
+        std::fs::write(nds.join(format!("{stem}.nds")), vec![0u8; 0x10000]).unwrap();
+    }
+    let (d, mut app) = booted_on_shelf(d);
+    fake_picker_faces(&mut app);
+    assert_eq!(app.selected_cart().map(|c| c.platform), Some(Platform::Nds));
+    app.apply(Action::GbaDown(Btn::Start));
+    assert_eq!(app.core_picker(), Some(Core::Dsperate));
+    let_it_hop(&mut app);
+    app.apply(Action::GbaDown(Btn::B));
+    let_it_close(&mut app);
+    let_it_close(&mut app);
+    assert_eq!(app.core_picker(), None);
+    assert!(!d.path().join(slot_store::SELECTED_CORE_FILE).exists());
+}
+
+/// slotPlus: a Pokémon mini cart opens the same way, to its board.
+#[test]
+fn start_on_a_pokemon_mini_cart_shows_its_board_alone() {
+    let d = common::tmp_root_with_carts(&[]);
+    let pm = d.path().join("Games/PokeMini");
+    std::fs::create_dir_all(&pm).unwrap();
+    for stem in ["Pokemon Puzzle Collection", "Pokemon Party mini"] {
+        std::fs::write(pm.join(format!("{stem}.min")), vec![0u8; 0x10000]).unwrap();
+    }
+    let (d, mut app) = booted_on_shelf(d);
+    fake_picker_faces(&mut app);
+    assert_eq!(app.selected_cart().map(|c| c.platform), Some(Platform::Pm));
+    app.apply(Action::GbaDown(Btn::Start));
+    assert_eq!(app.core_picker(), Some(Core::Pokemini));
+    let_it_hop(&mut app);
+    app.apply(Action::GbaDown(Btn::B));
+    let_it_close(&mut app);
+    let_it_close(&mut app);
+    assert_eq!(app.core_picker(), None);
+    assert!(!d.path().join(slot_store::SELECTED_CORE_FILE).exists());
+}
+
+#[test]
+fn select_on_the_opened_cart_prints_its_achievement_set_only_when_it_has_one() {
+    let (_d, mut app) = on_shelf(&["Emerald", "Zzz"]);
+    fake_picker_faces(&mut app);
+    app.apply(Action::GbaDown(Btn::Start));
+    // With the cart open the gestures treat SELECT as a menu press, not a shelf tap.
+    assert_eq!(app.input_context(), slot_input::Context::Menu);
+    app.set_core_has_set(false);
+    app.apply(Action::GbaDown(Btn::Select));
+    assert!(app.set_print().is_none(), "no set on the card, nothing to print");
+
+    app.set_core_has_set(true);
+    app.apply(Action::GbaDown(Btn::Select));
+    assert!(app.set_print().is_some(), "SELECT starts the printer");
+    // This card has no set after all: the printer gives up, and the cart stays open.
+    for _ in 0..400 {
+        app.update(0.05);
+        if app.set_print().is_none() {
+            break;
+        }
+        // The list is read on a worker.
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(app.set_print().is_none());
+    assert!(app.core_picker().is_some(), "back to the opened cart");
+}
+
+#[test]
+fn the_printer_takes_the_buttons_while_it_prints() {
+    let (d, mut app) = on_shelf(&["Emerald", "Zzz"]);
+    fake_picker_faces(&mut app);
+    app.apply(Action::GbaDown(Btn::Start));
+    let list = slot_ui::printout::PrintList {
+        game: "Emerald".into(),
+        printed: "16 NOV 2026".into(),
+        rows: Vec::new(),
+    };
+    app.print_set_with(slot_ui::printout::Printout::new(&list));
+    app.apply(Action::GbaDown(Btn::Right));
+    app.apply(Action::GbaDown(Btn::A));
+    app.apply(Action::GbaDown(Btn::B));
+    for _ in 0..200 {
+        app.update(0.05);
+    }
+    assert!(app.set_print().is_none(), "B put the print away");
+    assert!(app.core_picker().is_some(), "and left the cart open");
+    assert_eq!(
+        slot_store::core_for_platform(d.path(), "Emerald", Platform::Gba, Core::Mgba),
+        Core::Mgba,
+        "the presses went to the printer, not the chip"
+    );
+}
+
+/// slotPlus 3.4: Y on a laid-down achievement list brings up the readable list, and Y
+/// again takes it away; B from there puts it all away.
+#[test]
+fn y_on_an_achievement_list_brings_up_the_readable_list() {
+    let (_d, mut app) = on_shelf(&["Emerald", "Zzz"]);
+    fake_picker_faces(&mut app);
+    app.apply(Action::GbaDown(Btn::Start));
+    let list = slot_ui::printout::PrintList {
+        game: "Emerald".into(),
+        printed: "16 NOV 2026".into(),
+        rows: Vec::new(),
+    };
+    let readable = slot_ui::readable::Readable::new(&list);
+    app.print_set_with(slot_ui::printout::Printout::new(&list).larger(readable));
+    for _ in 0..200 {
+        app.update(0.05);
+        // The frontend puts each sheet on the paper; the printer waits for the first.
+        app.set_print_mut().unwrap().take_sheet();
+    }
+    app.apply(Action::GbaDown(Btn::Y));
+    assert!(app.set_print().unwrap().easy_on());
+    app.apply(Action::GbaDown(Btn::Y));
+    assert!(!app.set_print().unwrap().easy_on());
+    app.apply(Action::GbaDown(Btn::Y));
+    app.apply(Action::GbaDown(Btn::B));
+    for _ in 0..200 {
+        app.update(0.05);
+    }
+    assert!(app.set_print().is_none(), "B put it all away");
+}
+
+/// slotPlus 3.3: armGBA is the Game Boy board's middle chip, and keeping it writes it.
+#[test]
+fn choosing_armgba_on_a_game_boy_cart_writes_it() {
+    let (d, mut app) = on_shelf_gb(&["Tetris", "Zzz"]);
+    fake_picker_faces(&mut app);
+    app.apply(Action::GbaDown(Btn::Start));
+    let_it_hop(&mut app);
+    app.apply(Action::GbaDown(Btn::Left));
+    assert_eq!(app.core_picker(), Some(Core::Armgba));
+    app.apply(Action::GbaDown(Btn::A));
+    assert_eq!(
+        slot_store::core_for_platform(d.path(), "Tetris", Platform::Gb, Core::Gambatte),
+        Core::Armgba
+    );
+}
+
+/// slotPlus 3.4: PokeDaisy lays out its own DS screens, so its DS game shows the frame the core
+/// drew, centred in the buffer, not the window DSperate's stacked screens are cut from.
+#[test]
+fn a_pokedaisy_ds_game_shows_the_whole_frame_its_core_drew() {
+    let d = root_with_one_cart("PokeDaisy", "Pokemon Platinum.nds");
+    let mut s = session_playing(d.path());
+    assert_eq!(s.app().playing_platform(), Platform::PdNds);
+    for (w, h) in [(512u32, 384u32), (576, 384), (720, 480)] {
+        s.app_mut().set_frame_shape((w, h));
+        let (x, y) = ((720 - w) / 2, (480 - h) / 2);
+        assert_eq!(
+            s.app().source_rect(),
+            [
+                x as f32 / 720.0,
+                y as f32 / 480.0,
+                w as f32 / 720.0,
+                h as f32 / 480.0
+            ],
+            "{w}x{h}"
+        );
+    }
+}
+
+/// slotPlus 3.3: a PokeDaisy GBA game takes the GBA's shader and colour correction. The shader
+/// lies over PokeDaisy's gameplay canvas (the game's own 240x160) and never over its
+/// companion's or quick menu's.
+#[test]
+fn a_pokedaisy_gba_game_takes_the_gbas_shader_over_gameplay_alone() {
+    let d = root_with_one_cart("PokeDaisy", "Pokemon Emerald.gba");
+    let mut s = session_playing(d.path());
+    assert_eq!(s.app().playing_platform(), Platform::PdGba);
+    let hidden = s.app().in_game_hidden();
+    assert!(!hidden.contains(&slot_ui::QuickRow::Shader));
+    assert!(!hidden.contains(&slot_ui::QuickRow::ColourCorrection));
+    for (frame, shader) in [
+        ((240, 160), Shader::Grid),
+        ((360, 240), Shader::Off),
+        ((480, 320), Shader::Off),
+        ((240, 160), Shader::Grid),
+    ] {
+        s.app_mut().set_frame_shape(frame);
+        assert_eq!(s.app().screen_shader(), shader, "{frame:?}");
+    }
+    s.app_mut().apply(Action::ShaderNext);
+    let after = slot_store::read_slot_state(d.path());
+    assert_ne!(after.shader_gba, Shader::Grid, "the GBA's own shader moved");
+    assert_eq!(s.app().screen_shader(), after.shader_gba);
+
+    let was = s.app().colour_correction();
+    s.app_mut().apply(Action::ColourCorrectionToggle);
+    assert_eq!(s.app().colour_correction(), !was);
+    assert_eq!(
+        slot_store::read_slot_state(d.path()).colour_correction_gba,
+        !was,
+        "the GBA's own colour correction"
+    );
+}
+
+/// slotPlus 3.3: a PokeDaisy Game Boy game takes the Game Boy's (or Color's) shader while
+/// PokeDaisy says its game is on screen, never over its companion or quick menu, and only the
+/// LCD ones: a screen texture shows as Off there. Its colour correction is the system's own.
+#[test]
+fn a_pokedaisy_game_boy_game_takes_the_lcd_shaders_while_its_game_shows() {
+    for (file, platform) in [
+        ("Pokemon Crystal.gbc", Platform::PdGbc),
+        ("Pokemon Red.gb", Platform::PdGb),
+    ] {
+        let d = root_with_one_cart("PokeDaisy", file);
+        let mut s = session_playing(d.path());
+        assert_eq!(s.app().playing_platform(), platform);
+        let hidden = s.app().in_game_hidden();
+        assert!(!hidden.contains(&slot_ui::QuickRow::Shader), "{file}");
+        assert!(!hidden.contains(&slot_ui::QuickRow::ColourCorrection), "{file}");
+        let shader = |d: &Path| match platform {
+            Platform::PdGbc => slot_store::read_slot_state(d).shader_gbc,
+            _ => slot_store::read_slot_state(d).shader_gb,
+        };
+
+        // The Game Boy's own default, Simpletex, is a screen texture: Off here, and shown so.
+        let game = Some([100, 48, 160, 144]);
+        s.app_mut().set_game_rect(game);
+        assert_eq!(s.app().screen_shader(), Shader::Off, "{file}");
+        assert_eq!(
+            s.app().quick_value(slot_ui::QuickRow::Shader),
+            Some(slot_ui::QuickValue::Off),
+            "{file}"
+        );
+
+        // Stepping goes through PokeDaisy's own list, and moves the system's own setting.
+        s.app_mut().apply(Action::ShaderNext);
+        assert_eq!(shader(d.path()), Shader::Lcd3x, "{file}");
+        assert_eq!(s.app().screen_shader(), Shader::Lcd3x, "{file}");
+        s.app_mut().apply(Action::ShaderNext);
+        assert_eq!(shader(d.path()), Shader::Grid, "{file}");
+        for (rect, want) in [(None, Shader::Off), (game, Shader::Grid), (None, Shader::Off)] {
+            s.app_mut().set_game_rect(rect);
+            assert_eq!(s.app().screen_shader(), want, "{file} {rect:?}");
+        }
+
+        let was = s.app().colour_correction();
+        s.app_mut().apply(Action::ColourCorrectionToggle);
+        assert_eq!(s.app().colour_correction(), !was, "{file}");
+        let state = slot_store::read_slot_state(d.path());
+        let own = match platform {
+            Platform::PdGbc => state.colour_correction_gbc,
+            _ => state.colour_correction_gb,
+        };
+        assert_eq!(own, !was, "{file}: the system's own colour correction");
+    }
 }

@@ -440,6 +440,7 @@ fn the_gauge_is_white_in_dark_mode_and_black_in_light_mode() {
                     charge: Charge::Discharging,
                 }),
                 percent: Printed { face: None, w: 30 },
+                ..Gauge::default()
             },
             None,
             Printed { face: None, w: 40 },
@@ -468,6 +469,7 @@ fn the_band_prints_the_charge_at_one_margin_and_the_clock_at_the_other() {
                 charge: Charge::Charging,
             }),
             percent: Printed { face: None, w: 30 },
+            ..Gauge::default()
         },
         Some(TexId::from_raw(1)),
         Printed { face: None, w: 40 },
@@ -519,6 +521,7 @@ fn the_footer_does_not_move_the_gauge_when_the_charge_state_changes() {
                 charge: Charge::Discharging,
             }),
             percent: Printed { face: None, w: 30 },
+            ..Gauge::default()
         },
         None,
         Printed { face: None, w: 40 },
@@ -534,6 +537,7 @@ fn the_footer_does_not_move_the_gauge_when_the_charge_state_changes() {
                 charge: Charge::Charging,
             }),
             percent: Printed { face: None, w: 30 },
+            ..Gauge::default()
         },
         Some(TexId::from_raw(2)),
         Printed { face: None, w: 40 },
@@ -957,6 +961,7 @@ fn a_clear_pak_draws_its_interior_then_the_board_then_the_plastic() {
             outline: Outline::Notched,
             colour: [0xff; 3],
             finish: ShellFinish::Clear,
+            back: None,
         }),
         title: "PAK".into(),
         tags: Vec::new(),
@@ -1184,6 +1189,52 @@ fn only_a_hearted_cart_wears_the_heart_in_its_label_top_right_corner() {
     );
 }
 
+/// slotPlus: on Recents, Favorites, collections and All Games, a cart from the PokeDaisy shelf wears the
+/// PokeDaisy sticker in its label's top left corner, so it can be told from the same game
+/// on its own system's shelf. Elsewhere, and on other carts, there is none.
+#[test]
+fn a_pokedaisy_cart_wears_its_sticker_where_the_shelf_marks_them() {
+    let daisy = TexId::from_raw(11);
+    let cart = |platform, stem: &str| Cart {
+        platform,
+        stem: stem.into(),
+        rom: format!("Games/x/{stem}.gba").into(),
+        label: None,
+        code: String::new(),
+        shell: None,
+        title: stem.to_uppercase(),
+        tags: Vec::new(),
+    };
+    let mut s = Shelf::new(vec![
+        cart(Platform::Gba, "Sapphire"),
+        cart(Platform::PdGba, "Sapphire"),
+        cart(Platform::Gba, "Golden Sun"),
+    ]);
+    s.set_daisy(daisy, 38, 38);
+    s.select(1);
+    settle(&mut s);
+    let stickers = |s: &Shelf| -> Vec<(f32, f32)> {
+        let mut out = Vec::new();
+        s.draw_row(Canvas::FRAMED, None, 0.0, 0.0, 1.0, &mut out);
+        out.iter()
+            .filter_map(|d| match *d {
+                Draw::Tex { x, y, tex, .. } if tex == daisy => Some((x, y)),
+                _ => None,
+            })
+            .collect()
+    };
+    assert!(stickers(&s).is_empty(), "a system shelf marks none");
+    s.mark_daisies(true);
+    let on = stickers(&s);
+    assert_eq!(on.len(), 1, "only the PokeDaisy cart: {on:?}");
+    let (left, top) = on[0];
+    let x0 = 360.0 - CART_W as f32 / 2.0;
+    let y0 = rest_y(slot_ui::Canvas::FRAMED, CART_H as f32);
+    let (lx, ly) = (x0 + LABEL_X as f32, y0 + LABEL_Y as f32);
+    assert!(left >= lx && left < lx + 12.0, "sticker left {left}, label left {lx}");
+    assert!(top >= ly && top < ly + 12.0, "sticker top {top}, label top {ly}");
+}
+
 fn screen_is_full_of_carts(s: &Shelf) -> Result<(), String> {
     let mut out = Vec::new();
     s.draw_row(Canvas::FRAMED, None, 0.0, 0.0, 1.0, &mut out);
@@ -1367,4 +1418,38 @@ fn restocking_keeps_the_faces_of_carts_that_stay() {
     assert_eq!(s.face(0), Some(TexId::from_raw(100)));
     assert_eq!(s.face(1), Some(TexId::from_raw(102)));
     assert_eq!(s.face(2), Some(TexId::from_raw(103)));
+}
+
+/// slotPlus 3.4: Pick for Me's reel sets the row's place outright. Moved a little at a
+/// time, past the shelf's end and round, every cart moves a little: no cart jumps, and
+/// there's always one in front.
+#[test]
+fn the_reel_moves_the_row_smoothly_past_the_end_and_round() {
+    let mut s = shelf_with(5);
+    let spans = |s: &Shelf| {
+        let mut out = Vec::new();
+        s.draw_row(Canvas::FRAMED, None, 0.0, 0.0, 1.0, &mut out);
+        let mut xs: Vec<f32> = cart_spans(&out).iter().map(|(x0, _)| *x0).collect();
+        xs.sort_by(f32::total_cmp);
+        xs
+    };
+    s.set_reel(3.0);
+    let mut before = spans(&s);
+    let mut p = 3.0;
+    while p < 8.0 {
+        p += 0.05;
+        s.set_reel(p);
+        let now = spans(&s);
+        assert!(!now.is_empty(), "nothing drawn at {p}");
+        let last = before.iter().copied().fold(f32::MIN, f32::max);
+        // The row moves left: a cart may come in at the right, past the last one seen.
+        for x in now.iter().filter(|x| **x <= last + 1.0) {
+            assert!(
+                before.iter().any(|b| (x - b).abs() < 30.0),
+                "a cart jumped at {p}: {x} not near {before:?}"
+            );
+        }
+        assert_eq!(s.index, (p.round() as usize) % 5, "the nearest cart in front at {p}");
+        before = now;
+    }
 }

@@ -390,11 +390,11 @@ fn the_bare_board_is_the_board_art_unmarked() {
 }
 
 #[test]
-fn the_update_cart_is_clear_purple_with_a_charcoal_label() {
+fn the_update_cart_is_clear_cyan_with_a_charcoal_label() {
     let cart = slot_ui::update_cart_face();
     assert_eq!((cart.w, cart.h), (360, 212));
     let [r, g, b] = rgb(&cart, 20, 100);
-    assert!(b > r && r > g, "the shell is not purple: {r},{g},{b}");
+    assert!(g > r + 80 && b > r + 80, "the shell is not cyan: {r},{g},{b}");
     let [r, g, b] = rgb(&cart, 75, 70);
     assert!(
         r.abs_diff(g) < 12 && b.abs_diff(g) < 12 && g < 90,
@@ -454,15 +454,355 @@ fn a_game_boy_cart_shows_its_own_board() {
 fn a_gba_cart_keeps_the_gba_picker_geometry() {
     let canvas = Canvas { w: 720.0, h: 480.0 };
     let shelf = shelf_cart(canvas);
-    for p in [0.0, 0.3, 0.7, 1.0] {
-        assert_eq!(
-            slot_ui::board_from_shaped(canvas, None, shelf, p),
-            slot_ui::board_from(canvas, shelf, p)
-        );
-        assert_eq!(
-            slot_ui::lid_from_shaped(canvas, None, shelf, p),
-            slot_ui::lid_from(canvas, shelf, p)
-        );
+    for platform in [Platform::Gba, Platform::Ws] {
+        let size = slot_ui::cart_box(platform);
+        for p in [0.0, 0.3, 0.7, 1.0] {
+            assert_eq!(
+                slot_ui::board_from_shaped(canvas, None, size, shelf, p),
+                slot_ui::board_from(canvas, shelf, p)
+            );
+            assert_eq!(
+                slot_ui::lid_from_shaped(canvas, None, size, shelf, p),
+                slot_ui::lid_from(canvas, shelf, p)
+            );
+        }
     }
     assert_eq!(slot_ui::seats(None), slot_ui::GBA_SEATS);
+}
+
+/// slotPlus: a squarer cart opens at its own shape, from where it sits on the shelf to
+/// where its board rests, and its lid flies off at its own shape too.
+#[test]
+fn a_squarer_cart_opens_at_its_own_shape() {
+    let canvas = Canvas { w: 720.0, h: 480.0 };
+    for platform in [Platform::Pm, Platform::Gg, Platform::Ngp, Platform::Nds] {
+        let size = slot_ui::cart_box(platform);
+        let aspect = size.0 as f32 / size.1 as f32;
+        let shelf = slot_ui::shelf_cart_shaped(canvas, None, size, 200.0, 0.8);
+        for p in [0.0, 0.5, 1.0] {
+            let board = slot_ui::board_from_shaped(canvas, None, size, shelf, p);
+            let (lid, _) = slot_ui::lid_from_shaped(canvas, None, size, shelf, p);
+            for (what, r) in [("board", board), ("lid", lid)] {
+                assert!(
+                    (r.w / r.h - aspect).abs() < 0.02,
+                    "{platform:?} {what} at {p}: {} x {}",
+                    r.w,
+                    r.h
+                );
+            }
+            assert!(
+                board.y + board.h <= canvas.h - 40.0,
+                "{platform:?} clear of the legends"
+            );
+        }
+    }
+}
+
+fn hucard() -> slot_store::Cart {
+    slot_store::Cart {
+        platform: slot_store::Platform::Tg16,
+        stem: "Bonk's Adventure (USA)".into(),
+        rom: "/c/Games/TG16/Bonk's Adventure (USA).pce".into(),
+        label: None,
+        title: "Bonk's Adventure".into(),
+        code: String::new(),
+        shell: None,
+        tags: vec![],
+    }
+}
+
+/// How many pixels differ between two faces inside a box.
+fn changed(a: &CartFace, b: &CartFace, (x0, y0, x1, y1): (u32, u32, u32, u32)) -> usize {
+    let mut n = 0;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let at = ((y * a.w + x) * 4) as usize;
+            if a.rgba[at..at + 3] != b.rgba[at..at + 3] {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+/// The NAME line printed on a HuCard's back (assets/src/hucard_back.py).
+const NAME_LINE_Y: u32 = 119;
+
+#[test]
+fn a_hucards_back_is_printed_and_has_the_nickname_on_its_name_line() {
+    let cart = hucard();
+    let plain = slot_ui::cart_back_shell(&cart);
+    let blank = slot_ui::hucard_back_face(&cart, "");
+    let named = slot_ui::hucard_back_face(&cart, "Nelson");
+    assert_eq!((blank.w, blank.h), (plain.w, plain.h));
+    assert!(
+        changed(&plain, &blank, (15, 16, 199, 44)) > 3000,
+        "the band is printed"
+    );
+    let line = (58, NAME_LINE_Y - 19, 194, NAME_LINE_Y);
+    assert!(
+        changed(&blank, &named, line) > 50,
+        "the name is written on the line"
+    );
+    let elsewhere = (0, NAME_LINE_Y + 4, blank.w, blank.h);
+    assert_eq!(changed(&blank, &named, elsewhere), 0, "and nowhere else");
+    assert_eq!(
+        slot_ui::hucard_back_face(&cart, "   ").rgba,
+        blank.rgba,
+        "a name of spaces leaves the line blank"
+    );
+}
+
+#[test]
+fn the_stickers_on_a_hucards_back_sit_beside_the_notes_clear_of_the_name() {
+    use slot_ui::shelf_life::{gold_sticker_at, sticker_at, STICKER_H, STICKER_W};
+    let cart = hucard();
+    let back = slot_ui::hucard_back_face(&cart, "Nelson");
+    let play = sticker_at(&cart, &back).expect("a play-time spot");
+    let gold = gold_sticker_at(&cart, &back).expect("a gold spot");
+    for (x, y) in [play, gold] {
+        assert!(y > NAME_LINE_Y + 4, "below the NAME line");
+        assert!(
+            x >= 120 && x + STICKER_W <= back.w - 8,
+            "to the right of the Notes"
+        );
+    }
+    assert!(
+        gold.1 >= play.1 + STICKER_H,
+        "one above the other, not overlapping"
+    );
+}
+
+#[test]
+fn a_pokemon_mini_cart_shows_its_own_board_with_the_game_on_its_chip() {
+    let pm = Cart {
+        platform: Platform::Pm,
+        rom: "Games/PokeMini/Pokemon Puzzle Collection.min".into(),
+        ..cart("Pokemon Puzzle Collection", "")
+    };
+    let other = Cart {
+        stem: "Pokemon Party mini".into(),
+        ..pm.clone()
+    };
+    let face = board_face(&pm);
+    assert_eq!((face.w, face.h), (300, 262), "the board fills the cart");
+    let at = |f: &CartFace, x: u32, y: u32| {
+        let i = ((y * f.w + x) * 4) as usize;
+        [f.rgba[i], f.rgba[i + 1], f.rgba[i + 2], f.rgba[i + 3]]
+    };
+    let green = at(&face, 60, 150);
+    assert!(
+        green[1] > green[0] + 40 && green[3] == 255,
+        "green board: {green:?}"
+    );
+    assert_eq!(at(&face, 5, 130)[3], 0, "nothing outside the board");
+    let chip = (
+        slot_ui::PM_ROM_X,
+        slot_ui::PM_ROM_Y,
+        slot_ui::PM_ROM_W,
+        slot_ui::PM_ROM_H,
+    );
+    let other = board_face(&other);
+    let differs = (chip.0..chip.0 + chip.2)
+        .flat_map(|x| (chip.1..chip.1 + chip.3).map(move |y| (x, y)))
+        .filter(|&(x, y)| at(&face, x, y) != at(&other, x, y))
+        .count();
+    assert!(differs > 30, "each game's name is on its chip: {differs}");
+    let (sw, sh) = (
+        slot_ui::shelf_life::STICKER_W,
+        slot_ui::shelf_life::STICKER_H,
+    );
+    let play = slot_ui::shelf_life::sticker_at(&pm, &face).expect("a play-time spot");
+    let gold = slot_ui::shelf_life::gold_sticker_at(&pm, &face).expect("a gold spot");
+    assert!(play.0 + sw <= gold.0, "side by side");
+    for (x, y) in [play, gold] {
+        assert!(
+            y >= chip.1 + chip.3 && y + sh < 160,
+            "below the chip, above the contacts"
+        );
+        assert!(x >= 30 && x + sw <= 270, "on the board");
+    }
+}
+
+#[test]
+fn a_game_gear_cart_shows_its_own_board_with_the_game_on_its_chip() {
+    let pm = Cart {
+        platform: Platform::Gg,
+        rom: "Games/GG/Sonic & Tails.gg".into(),
+        ..cart("Sonic & Tails", "")
+    };
+    let other = Cart {
+        stem: "Shinobi".into(),
+        ..pm.clone()
+    };
+    let face = board_face(&pm);
+    assert_eq!((face.w, face.h), (352, 329), "the board fills the cart");
+    let at = |f: &CartFace, x: u32, y: u32| {
+        let i = ((y * f.w + x) * 4) as usize;
+        [f.rgba[i], f.rgba[i + 1], f.rgba[i + 2], f.rgba[i + 3]]
+    };
+    let green = at(&face, 30, 250);
+    assert!(
+        green[1] > green[0] + 40 && green[3] == 255,
+        "green board: {green:?}"
+    );
+    assert_eq!(at(&face, 4, 20)[3], 0, "nothing outside the board");
+    let chip = (
+        slot_ui::GG_ROM_X,
+        slot_ui::GG_ROM_Y,
+        slot_ui::GG_ROM_W,
+        slot_ui::GG_ROM_H,
+    );
+    let other = board_face(&other);
+    let differs = (chip.0..chip.0 + chip.2)
+        .flat_map(|x| (chip.1..chip.1 + chip.3).map(move |y| (x, y)))
+        .filter(|&(x, y)| at(&face, x, y) != at(&other, x, y))
+        .count();
+    assert!(differs > 30, "each game's name is on its chip: {differs}");
+    let (sw, sh) = (
+        slot_ui::shelf_life::STICKER_W,
+        slot_ui::shelf_life::STICKER_H,
+    );
+    let play = slot_ui::shelf_life::sticker_at(&pm, &face).expect("a play-time spot");
+    let gold = slot_ui::shelf_life::gold_sticker_at(&pm, &face).expect("a gold spot");
+    assert!(play.0 + sw <= gold.0, "side by side");
+    for (x, y) in [play, gold] {
+        assert!(
+            y >= chip.1 + chip.3 && y + sh < 286,
+            "below the chip, above the contacts"
+        );
+        assert!(x >= 12 && x + sw <= 340, "on the board");
+    }
+}
+
+#[test]
+fn a_ds_card_shows_its_own_board_with_the_game_on_its_chip() {
+    let pm = Cart {
+        platform: Platform::Nds,
+        rom: "Games/NDS/Mario Kart DS.nds".into(),
+        ..cart("Mario Kart DS", "")
+    };
+    let other = Cart {
+        stem: "Animal Crossing - Wild World".into(),
+        ..pm.clone()
+    };
+    let face = board_face(&pm);
+    assert_eq!((face.w, face.h), (288, 304), "the board fills the cart");
+    let at = |f: &CartFace, x: u32, y: u32| {
+        let i = ((y * f.w + x) * 4) as usize;
+        [f.rgba[i], f.rgba[i + 1], f.rgba[i + 2], f.rgba[i + 3]]
+    };
+    let green = at(&face, 30, 120);
+    assert!(
+        green[1] > green[0] + 40 && green[3] == 255,
+        "green board: {green:?}"
+    );
+    assert_eq!(at(&face, 4, 20)[3], 0, "nothing outside the board");
+    let chip = (
+        slot_ui::NDS_ROM_X,
+        slot_ui::NDS_ROM_Y,
+        slot_ui::NDS_ROM_W,
+        slot_ui::NDS_ROM_H,
+    );
+    let other = board_face(&other);
+    let differs = (chip.0..chip.0 + chip.2)
+        .flat_map(|x| (chip.1..chip.1 + chip.3).map(move |y| (x, y)))
+        .filter(|&(x, y)| at(&face, x, y) != at(&other, x, y))
+        .count();
+    assert!(differs > 30, "each game's name is on its chip: {differs}");
+    let (sw, sh) = (
+        slot_ui::shelf_life::STICKER_W,
+        slot_ui::shelf_life::STICKER_H,
+    );
+    let play = slot_ui::shelf_life::sticker_at(&pm, &face).expect("a play-time spot");
+    let gold = slot_ui::shelf_life::gold_sticker_at(&pm, &face).expect("a gold spot");
+    assert!(play.0 + sw <= gold.0, "side by side");
+    for (x, y) in [play, gold] {
+        assert!(
+            y >= chip.1 + chip.3 && y + sh <= 202,
+            "below the chip, above the contacts"
+        );
+        assert!(x >= 20 && x + sw <= 204, "on the board");
+    }
+}
+
+#[test]
+fn a_neogeo_pocket_cart_shows_its_own_board_under_its_foot() {
+    let pm = Cart {
+        platform: Platform::Ngp,
+        rom: "Games/NGP/Metal Slug 1st Mission.ngc".into(),
+        ..cart("Metal Slug 1st Mission", "")
+    };
+    let other = Cart {
+        stem: "SNK vs. Capcom".into(),
+        ..pm.clone()
+    };
+    let face = board_face(&pm);
+    assert_eq!((face.w, face.h), (312, 268), "the board fills the cart");
+    let at = |f: &CartFace, x: u32, y: u32| {
+        let i = ((y * f.w + x) * 4) as usize;
+        [f.rgba[i], f.rgba[i + 1], f.rgba[i + 2], f.rgba[i + 3]]
+    };
+    let green = at(&face, 60, 60);
+    assert!(
+        green[1] > green[0] + 40 && green[3] == 255,
+        "green board: {green:?}"
+    );
+    assert_eq!(at(&face, 4, 20)[3], 0, "nothing outside the board");
+    let chip = (
+        slot_ui::NGP_ROM_X,
+        slot_ui::NGP_ROM_Y,
+        slot_ui::NGP_ROM_W,
+        slot_ui::NGP_ROM_H,
+    );
+    let other = board_face(&other);
+    let differs = (chip.0..chip.0 + chip.2)
+        .flat_map(|x| (chip.1..chip.1 + chip.3).map(move |y| (x, y)))
+        .filter(|&(x, y)| at(&face, x, y) != at(&other, x, y))
+        .count();
+    assert!(differs > 30, "each game's name is on its chip: {differs}");
+    // The foot stays on, in the cart's own face, hiding the contacts.
+    let front = slot_ui::cart_face_with(&pm, None);
+    for (x, y) in [(60, 240), (156, 230), (250, 255)] {
+        assert_eq!(at(&face, x, y), at(&front, x, y), "the foot at {x},{y}");
+    }
+    let (sw, sh) = (
+        slot_ui::shelf_life::STICKER_W,
+        slot_ui::shelf_life::STICKER_H,
+    );
+    let play = slot_ui::shelf_life::sticker_at(&pm, &face).expect("a play-time spot");
+    let gold = slot_ui::shelf_life::gold_sticker_at(&pm, &face).expect("a gold spot");
+    assert!(play.1 + sh <= gold.1, "one above the other");
+    for (x, y) in [play, gold] {
+        assert!(y > 43 && y + sh < 211, "on the board, above the foot");
+        assert!(x >= 10 && x + sw < slot_ui::NGP_ROM_X, "left of the chip");
+    }
+}
+
+#[test]
+fn the_stickers_on_a_gba_board_keep_clear_of_the_three_sockets_and_the_chip_marking() {
+    use slot_ui::shelf_life::{gold_sticker_at, sticker_at, STICKER_H, STICKER_W};
+    let cart = cart("Legend of Zelda, The - The Minish Cap (USA)", "BZME");
+    let back = board_face(&cart);
+    let play = sticker_at(&cart, &back).expect("a play-time spot");
+    let gold = gold_sticker_at(&cart, &back).expect("a gold spot");
+    let apart = |a: (u32, u32, u32, u32), b: (u32, u32, u32, u32)| {
+        a.0 + a.2 <= b.0 || b.0 + b.2 <= a.0 || a.1 + a.3 <= b.1 || b.1 + b.3 <= a.1
+    };
+    let sticker = |(x, y): (u32, u32)| (x, y, STICKER_W, STICKER_H);
+    // The board is drawn 240 units across.
+    let k = BOARD_W as f32 / 240.0;
+    for place in 0..3 {
+        let (u, v) = slot_ui::GBA_SEATS.socket_uv(place, 3);
+        let socket = ((u * k) as u32, (v * k) as u32, SOCKET_W, SOCKET_H);
+        for s in [play, gold] {
+            assert!(apart(sticker(s), socket), "{s:?} under the socket at {socket:?}");
+        }
+    }
+    // Three lines of marking, 13 px apiece, centred on the chip.
+    let marking = (ROM_X, ROM_Y + (ROM_H - 39) / 2, ROM_W, 39);
+    for s in [play, gold] {
+        assert!(apart(sticker(s), marking), "{s:?} over the game's name on the chip");
+    }
+    assert!(apart(sticker(play), sticker(gold)), "side by side, not overlapping");
 }

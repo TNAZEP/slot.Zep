@@ -19,7 +19,7 @@ fn the_link_shortcut_on_the_wrong_core_says_to_switch() {
 
 #[test]
 fn sunlight_on_gpsp_says_to_switch_to_mgba() {
-    assert_eq!(Toast::NeedsMgba.text(), "Please switch to mGBA");
+    assert_eq!(Toast::NeedsMgba.text(), "Switch to mGBA");
     let f = toast_face(Toast::NeedsMgba);
     assert!(f.rgba.chunks(4).any(|p| p[3] > 0), "the banner is blank");
 }
@@ -42,7 +42,7 @@ fn the_link_ending_says_who_ended_it() {
 fn the_banner_says_what_happened_and_never_what_is_on_screen() {
     let all = Toast::all();
     assert_eq!(
-        all[..31],
+        all[..44],
         [
             Toast::StateSaved,
             Toast::StateLoaded,
@@ -64,6 +64,7 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
             Toast::ShaderDot,
             Toast::ShaderSimpletex,
             Toast::ShaderShimmerless,
+            Toast::ShaderTransparent,
             Toast::CardUnwritable,
             Toast::CardRepair,
             Toast::CardRepairCharge,
@@ -71,28 +72,46 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
             Toast::CardRepairFailed,
             Toast::Forgotten,
             Toast::Collection,
+            Toast::KidUnlocked,
+            Toast::KidTimeLow,
+            Toast::KidTimeUp,
+            Toast::KidBedtimeSoon,
+            Toast::KidBedtime,
             Toast::TintOff,
             Toast::TintLow,
             Toast::TintMedium,
             Toast::TintHigh,
+            Toast::CartsCleaned,
+            Toast::NothingLastMonth,
+            Toast::PadConnected,
+            Toast::PadUnplugged,
+            Toast::PaletteNextStart,
+            Toast::UpdateRolledBack,
+            Toast::UpdateAvailable,
         ],
         "a banner was added or dropped: every face is uploaded by its place in this list"
     );
     let palettes = GbColors::all().count();
-    assert_eq!(palettes, 49);
+    assert_eq!(palettes, 50);
     assert_eq!(
-        all[31..31 + palettes],
+        all[44..44 + palettes],
         GbColors::all().map(Toast::Palette).collect::<Vec<_>>()[..],
         "the palette banners do not follow the fixed ones in palette order"
     );
+    let duplicates = QuickRow::ALL.into_iter().filter(|r| r.binds()).count();
     assert_eq!(
-        all[31 + palettes..],
+        all[44 + palettes..44 + palettes + duplicates],
         QuickRow::ALL
             .into_iter()
             .filter(|r| r.binds())
             .map(Toast::Duplicate)
             .collect::<Vec<_>>()[..],
         "the duplicate warnings do not follow the palettes in row order"
+    );
+    assert_eq!(
+        all[44 + palettes + duplicates..],
+        (0..5).map(Toast::DsLayout).collect::<Vec<_>>()[..],
+        "the DS layouts come last, in the order SELECT + L2 steps them"
     );
     for (i, t) in all.iter().enumerate() {
         assert_eq!(t.index(), i, "{t:?} does not answer to its own place");
@@ -541,6 +560,20 @@ fn an_edit_heading_is_set_the_size_of_a_toast() {
 }
 
 #[test]
+fn the_kid_mode_unlock_toast_stays_on_one_line() {
+    let f = toast_face(Toast::KidUnlocked);
+    assert_eq!(ink_bands(&f).len(), 1, "{:?}", ink_bands(&f));
+    assert_eq!(Toast::KidUnlocked.text(), "Kid Mode is off until restart");
+}
+
+#[test]
 fn the_lcd_shader_toast_says_lcd_on_every_panel() {
     assert_eq!(Toast::ShaderLcd3x.text(), "Shader: LCD");
+}
+
+#[test]
+fn kid_mode_says_when_play_time_is_nearly_over_and_when_it_is() {
+    assert_eq!(Toast::KidTimeLow.text(), "5 minutes of play left");
+    assert_eq!(Toast::KidTimeUp.text(), "That's all the play for today");
+    assert_eq!(Toast::KidTimeUp.hold_ms(), Toast::KidUnlocked.hold_ms());
 }

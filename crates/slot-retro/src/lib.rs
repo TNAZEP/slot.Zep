@@ -5,6 +5,7 @@ macro_rules! eprintln {
     }};
 }
 
+mod achievement_memory;
 mod core;
 mod dsperate;
 mod ffi;
@@ -14,13 +15,19 @@ mod mock;
 pub mod rtc;
 mod rumble;
 
-pub use core::{mask_for, AvInfo, ButtonMask, CoreError, RetroCore, GBA_H, GBA_W};
+pub use achievement_memory::{
+    AchievementMemory, AchievementRegion, LiveSpan, ACHIEVEMENT_RAM_SIZE, DS_CONSOLE,
+};
+pub use core::{
+    mask_for, AvInfo, ButtonMask, CoreError, Pointer, RetroCore, Throttle, WsLayout, GBA_H, GBA_W,
+    LCD_HORIZONTAL, LCD_VERTICAL,
+};
 pub use dsperate::{ds_buttons, DsperateCore, DS_H, DS_W};
 pub use ffi::{
     NETPACKET_BROADCAST, NETPACKET_FLUSH_HINT, NETPACKET_RELIABLE, NETPACKET_UNRELIABLE,
     NETPACKET_UNSEQUENCED,
 };
-pub use libretro::LibretroCore;
+pub use libretro::{LibretroCore, HANDHELD_TURN_OPTION};
 pub use link::{Link, LinkChannel, LoopbackLink};
 pub use mock::MockCore;
 pub use rumble::Rumble;

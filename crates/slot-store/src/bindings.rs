@@ -243,12 +243,42 @@ impl GameButton {
         GameButton::TurboB,
     ];
 
+    /// The Pokémon mini: A, B and C (R), Power (Select) and Shake (L). No Start.
+    const POKEMON_MINI: [GameButton; 11] = [
+        GameButton::Up,
+        GameButton::Down,
+        GameButton::Left,
+        GameButton::Right,
+        GameButton::A,
+        GameButton::B,
+        GameButton::R,
+        GameButton::L,
+        GameButton::Select,
+        GameButton::TurboA,
+        GameButton::TurboB,
+    ];
+
     pub fn of(platform: Platform) -> &'static [GameButton] {
         match platform {
-            Platform::Gba | Platform::Gbav => &GameButton::ALL,
-            Platform::Gb | Platform::Gbc => &GameButton::GAME_BOY,
-            #[cfg(feature = "nds")]
-            Platform::Nds => &GameButton::ALL,
+            // The Lynx uses L1 and R1 for its Options, and the WonderSwan uses
+            // X, Y, L1 and R1 for its second pad, so both keep every button,
+            // as the DS does: its X and Y are the Turbo A and B rows' buttons.
+            Platform::Gba | Platform::Gbav | Platform::Ws | Platform::Lynx | Platform::Nds => {
+                &GameButton::ALL
+            }
+            // The Game Gear, NeoGeo Pocket and TurboGrafx-16 have no L or R, so
+            // L1 and R1 stay slot's, to stretch the picture.
+            Platform::Gb | Platform::Gbc | Platform::Gg | Platform::Ngp | Platform::Tg16 => {
+                &GameButton::GAME_BOY
+            }
+            Platform::Pm => &GameButton::POKEMON_MINI,
+            // PICO-8's d-pad, O (B), X (A) and pause (Start); L1 and R1 stay slot's.
+            Platform::Pico8 => &GameButton::GAME_BOY,
+            // PokeDaisy takes X (its companion) and Y (its quick menu) from the turbo buttons.
+            // Its DS core takes them too (and L2, the companion; R2, the layout).
+            Platform::PdGba | Platform::PdGb | Platform::PdGbc | Platform::PdNds => {
+                &GameButton::ALL
+            }
         }
     }
 
@@ -320,6 +350,8 @@ pub enum Shortcut {
     ColorCorrection,
     PaletteBack,
     PaletteNext,
+    ShaderNext,
+    ShaderBack,
     FastForward,
     FastForwardToggle,
     Rewind,
@@ -330,7 +362,7 @@ pub enum Shortcut {
 }
 
 impl Shortcut {
-    pub const ALL: [Shortcut; 17] = [
+    pub const ALL: [Shortcut; 19] = [
         Shortcut::SaveState,
         Shortcut::LoadState,
         Shortcut::Screenshot,
@@ -341,6 +373,8 @@ impl Shortcut {
         Shortcut::ColorCorrection,
         Shortcut::PaletteBack,
         Shortcut::PaletteNext,
+        Shortcut::ShaderNext,
+        Shortcut::ShaderBack,
         Shortcut::FastForward,
         Shortcut::FastForwardToggle,
         Shortcut::Rewind,
@@ -362,6 +396,8 @@ impl Shortcut {
             Shortcut::ColorCorrection => "Color Correction",
             Shortcut::PaletteBack => "Palette Back",
             Shortcut::PaletteNext => "Palette Next",
+            Shortcut::ShaderNext => "Shader Next",
+            Shortcut::ShaderBack => "Shader Back",
             Shortcut::FastForward => "Fast Forward",
             Shortcut::FastForwardToggle => "FF Toggle",
             Shortcut::Rewind => "Rewind",
@@ -384,6 +420,8 @@ impl Shortcut {
             Shortcut::ColorCorrection => "color_correction",
             Shortcut::PaletteBack => "palette_back",
             Shortcut::PaletteNext => "palette_next",
+            Shortcut::ShaderNext => "shader_next",
+            Shortcut::ShaderBack => "shader_back",
             Shortcut::FastForward => "fast_forward",
             Shortcut::FastForwardToggle => "fast_forward_toggle",
             Shortcut::Rewind => "rewind",
@@ -407,6 +445,8 @@ impl Shortcut {
             Shortcut::ColorCorrection => select(Device::Y),
             Shortcut::PaletteBack => select(Device::L2),
             Shortcut::PaletteNext => select(Device::R2),
+            Shortcut::ShaderNext => select(Device::A),
+            Shortcut::ShaderBack => select(Device::B),
             Shortcut::FastForward => Binding::plain(Device::R2),
             Shortcut::FastForwardToggle => None,
             Shortcut::Rewind => Binding::plain(Device::L2),
@@ -466,7 +506,7 @@ impl Controls {
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct ShortcutKeys {
-    keys: [Option<Binding>; 17],
+    keys: [Option<Binding>; 19],
 }
 
 impl Default for ShortcutKeys {

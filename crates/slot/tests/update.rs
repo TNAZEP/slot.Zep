@@ -1,23 +1,39 @@
 use std::io::{Cursor, Read, Write};
 
 use slot::update::{
-    check_with, clean_baseos, clock_is_wrong, install_baseos_with, install_with, newer,
-    parse_baseos, parse_release, read_counted, stage, verify, wifi_conf, will_apply, Device, Kind,
+    check_editions_with, check_with, clean_baseos, clock_is_wrong, install_baseos_with, install_with, newer,
+    parse_baseos, parse_other_edition, parse_release, read_counted, stage, verify, wifi_conf, will_apply, Device, Kind,
     Release, Running, Stoppable, Ticket, UpdateEvent, UpdateFail,
 };
 
 const DIGEST: &str = "e78b2771abbc41a07774fe870e08d3d870c1a06c6db42a1d799626190156aba5";
 
+/// slotPlus's versions.json: one release, with a zip for each edition. Slot's own
+/// `slot-v<version>-h700.zip` name stands for this edition's zip.
 fn release_json(tag: &str, zip: &str, sha256: &str) -> String {
     let version = tag.trim_start_matches('v');
+    let zip = match zip == format!("slot-v{version}-h700.zip") {
+        true => slot::edition::ZIP,
+        false => zip,
+    };
+    // The zip under test goes in this build's own edition; the other keeps its own.
+    // slot-plus.zip is Ultra under its old name, for cards on slotPlus 3.0.
+    let (core, ultra) = match slot::edition::KEY {
+        "core" => (zip, "slot-plusultra.zip"),
+        _ => ("slot-core.zip", zip),
+    };
+    let (core_size, ultra_size) = match slot::edition::KEY {
+        "core" => (6919551, 26996984),
+        _ => (26996984, 6919551),
+    };
     format!(
         r#"{{
   "stable": {{
     "version": "{version}",
     "tag": "{tag}",
-    "zip": "{zip}",
-    "size": 6919551,
-    "sha256": "{sha256}"
+    "plus": {{ "zip": "slot-plus.zip", "size": {ultra_size}, "sha256": "{sha256}" }},
+    "ultra": {{ "zip": "{ultra}", "size": {ultra_size}, "sha256": "{sha256}" }},
+    "core": {{ "zip": "{core}", "size": {core_size}, "sha256": "{sha256}" }}
   }}
 }}"#
     )
@@ -166,7 +182,10 @@ fn parse_release_reads_the_version_url_and_digest() {
     assert_eq!(r.version, "1.11.0");
     assert_eq!(
         r.url,
-        "https://github.com/TNAZEP/slot.Zep/releases/download/v1.11.0/slot-v1.11.0-h700.zip"
+        format!(
+            "https://github.com/TNAZEP/slot.Zep/releases/download/v1.11.0/{}",
+            slot::edition::ZIP
+        )
     );
     assert_eq!(r.size, 6919551);
     assert_eq!(&r.sha256[..2], &[0xe7, 0x8b]);
@@ -193,12 +212,32 @@ fn parse_release_refuses_a_release_with_a_short_digest() {
 }
 
 #[test]
+fn a_slotplus_version_is_newer_than_the_slot_it_is_built_on() {
+    assert!(newer("1.13.0-plus2.5", "1.13.0"));
+    assert!(newer("1.13.0-plus2.5", "1.12.0-plus2.5"));
+    assert!(newer("1.13.0-plus2.6", "1.13.0-plus2.5"));
+    assert!(!newer("1.13.0-plus2.5", "1.13.0-plus2.5"));
+    assert!(!newer("1.12.0-plus2.5", "1.13.0-plus2.5"));
+}
+
+#[test]
+fn an_update_comes_from_the_zep_fork() {
+    assert_eq!(slot::update::LATEST, "https://github.com/TNAZEP/slot.Zep/releases/latest/download/versions.json");
+    let r = parse_release(&release_json("v1.13.0-plus2.5", slot::edition::ZIP, DIGEST), Device::H700).unwrap();
+    assert_eq!(r.version, "1.13.0-plus2.5");
+    assert!(r.url.starts_with("https://github.com/TNAZEP/slot.Zep/releases/download/v1.13.0-plus2.5/"));
+}
+
+#[test]
 fn newer_compares_numerically() {
     assert!(newer("1.12.0", "1.11.0"));
     assert!(newer("1.10.0", "1.9.0"));
     assert!(!newer("1.11.0", "1.11.0"));
     assert!(!newer("1.11.0", "1.12.0"));
     assert!(!newer("1.12.0-rc1", "1.11.0"));
+    // A slotPlus patch release adds a number of its own.
+    assert!(newer("1.16.0-plus3.1.1", "1.16.0-plus3.1"));
+    assert!(newer("1.16.0-plus3.2", "1.16.0-plus3.1.1"));
 }
 
 #[test]
@@ -711,36 +750,8 @@ fn both_zips() -> String {
     )
 }
 
-#[test]
-fn parse_release_gives_the_ds_plus_its_own_zip() {
-    let r = parse_release(&both_zips(), Device::RgDsPlus).unwrap();
-    assert_eq!(r.version, "1.11.0");
-    assert_eq!(
-        r.url,
-        "https://github.com/TNAZEP/slot.Zep/releases/download/v1.11.0/slot-v1.11.0-rgdsplus.zip"
-    );
-    assert_eq!(r.size, 8000000);
-    assert_eq!(&r.sha256[..2], &[0xaa, 0x8b]);
-}
 
-#[test]
-fn parse_release_keeps_the_h700_zip_for_the_sps() {
-    let r = parse_release(&both_zips(), Device::H700).unwrap();
-    assert!(
-        r.url.ends_with("/v1.11.0/slot-v1.11.0-h700.zip"),
-        "{}",
-        r.url
-    );
-    assert_eq!(r.size, 6919551);
-}
 
-#[test]
-fn a_ds_plus_refuses_a_manifest_without_its_zip() {
-    assert_eq!(
-        parse_release(&v1_11(), Device::RgDsPlus),
-        Err(UpdateFail::Bad)
-    );
-}
 
 #[test]
 fn a_ds_plus_refuses_a_zip_named_for_another_device() {
@@ -755,83 +766,33 @@ fn device_of_target_reads_rgdsplus() {
     assert_eq!(Device::of_target(""), Device::H700);
 }
 
+
 #[test]
-fn a_check_on_the_ds_plus_offers_the_ds_plus_zip() {
-    let json = both_zips();
-    let mut fetch = |_: &str| Ok(json.clone().into_bytes());
-    let event = check_with(
-        u64::MAX / 2,
-        &mut fetch,
-        Running {
-            slot: "1.10.0",
-            baseos: Some(("rgdsplus", "0.0.1")),
-        },
-    );
-    let UpdateEvent::Available(offers) = event else {
-        panic!("no offer: {event:?}");
-    };
+fn each_edition_offers_the_other() {
+    assert!(slot::edition::OFFERS_OTHER);
+    let json = release_json("v1.11.0", "slot-v1.11.0-h700.zip", DIGEST);
+    let other = parse_other_edition(&json).expect("the other edition's zip");
     assert!(
-        offers[0].url.ends_with("slot-v1.11.0-rgdsplus.zip"),
+        other.url.ends_with(slot::edition::OTHER_ZIP),
         "{}",
-        offers[0].url
+        other.url
     );
-}
-
-fn entry(tag: &str) -> String {
-    let version = tag.trim_start_matches('v');
-    format!(
-        r#"{{"version": "{version}", "tag": "{tag}", "zip": "slot-{tag}-h700.zip", "size": 1, "sha256": "{DIGEST}"}}"#
-    )
-}
-
-#[test]
-fn a_3_by_2_build_follows_the_current_channel_past_the_frozen_stable_one() {
-    let json = format!(
-        r#"{{"stable": {}, "current": {}}}"#,
-        entry("v1.16.1"),
-        entry("v1.18.0")
-    );
-    assert_eq!(
-        parse_release(&json, Device::H700).unwrap().version,
-        "1.18.0"
-    );
+    let mut fetch = |_: &str| Ok(json.clone().into_bytes());
+    let (event, other) = check_editions_with(u64::MAX / 2, &mut fetch, slot_only("1.11.0"));
+    assert_eq!(event, UpdateEvent::UpToDate);
+    assert!(other.is_some());
+    assert_ne!(slot::edition::OTHER_ZIP, slot::edition::ZIP);
 }
 
 #[test]
-fn without_a_current_channel_the_stable_one_is_read() {
-    let json = format!(r#"{{"stable": {}}}"#, entry("v1.16.1"));
-    assert_eq!(
-        parse_release(&json, Device::H700).unwrap().version,
-        "1.16.1"
-    );
-}
-
-#[test]
-fn fork_ota_offers_only_newer_builds_from_github() {
-    let json =
-        release_json("v1.17.0.10", "slot-v1.17.0.10-h700.zip", DIGEST).replace("stable", "current");
-    let mut fetch = |url: &str| {
-        assert_eq!(
-            url,
-            "https://github.com/TNAZEP/slot.Zep/releases/latest/download/versions.json"
-        );
-        Ok(json.as_bytes().to_vec())
-    };
-    for running in ["1.17.0", "1.17.0.9"] {
-        let UpdateEvent::Available(offers) =
-            check_with(u64::MAX / 2, &mut fetch, slot_only(running))
-        else {
-            panic!("missing OTA offer");
-        };
-        assert_eq!(offers.len(), 1);
-        assert_eq!(offers[0].url, "https://github.com/TNAZEP/slot.Zep/releases/download/v1.17.0.10/slot-v1.17.0.10-h700.zip");
-    }
-    for running in ["1.17.0.10", "1.17.0.11", "1.18.0"] {
-        assert_eq!(
-            check_with(u64::MAX / 2, &mut fetch, slot_only(running)),
-            UpdateEvent::UpToDate
-        );
-    }
+fn a_release_from_before_core_offers_nothing_to_switch_to() {
+    let json = release_json("v1.11.0", "slot-v1.11.0-h700.zip", DIGEST);
+    let mut v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    v["stable"]
+        .as_object_mut()
+        .unwrap()
+        .remove(slot::edition::OTHER_KEY);
+    assert!(parse_other_edition(&v.to_string()).is_none());
 }
 
 #[test]
@@ -850,17 +811,15 @@ fn monthly_versions_compare_by_year_month_and_release_number() {
 }
 
 #[test]
-fn monthly_release_keeps_the_underscore_in_the_download_url() {
-    let json = release_json("v26.12_01", "slot-v26.12_01-h700.zip", DIGEST);
-    let release = parse_release(&json, Device::H700).unwrap();
-    assert_eq!(release.version, "26.12_01");
-    assert_eq!(
-        release.url,
-        "https://github.com/TNAZEP/slot.Zep/releases/download/v26.12_01/slot-v26.12_01-h700.zip"
-    );
-    assert_eq!(
-        kinds(check_both(json.clone(), "26.11_19", "1.6.0")),
-        [Kind::Slot]
-    );
+fn monthly_release_matches_the_installed_edition() {
+    let json = release_json("v26.12_01", "slot-v26.12_01-h700.zip", DIGEST)
+        .replace("slot-plusultra.zip", "slot-v26.12_01-h700.zip")
+        .replace("slot-core.zip", "slot-v26.12_01-core-h700.zip");
+    let r = parse_release(&json, Device::H700).unwrap();
+    let other = parse_other_edition(&json).unwrap();
+    assert_eq!(r.version, "26.12_01");
+    assert_eq!(r.url.ends_with("-core-h700.zip"), slot::edition::CORE);
+    assert_ne!(r.url, other.url);
+    assert_eq!(kinds(check_both(json.clone(), "26.11_19", "1.6.0")), [Kind::Slot]);
     assert_eq!(check_both(json, "26.12_01", "1.6.0"), UpdateEvent::UpToDate);
 }

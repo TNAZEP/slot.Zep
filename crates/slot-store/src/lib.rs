@@ -17,17 +17,22 @@ mod gba;
 mod guides;
 pub mod header_index;
 pub mod ini;
-mod language;
 #[cfg(feature = "nds")]
 mod nds_header;
+pub mod game_screen;
 pub mod overlay;
 mod platform;
+pub mod music;
+pub mod names;
+pub mod pico8;
+pub mod play_log;
+pub mod pokedaisy_add;
 mod ring;
 mod scan;
 mod shots;
-pub use language::Language;
 mod slot_state;
 mod stamp;
+mod ws;
 mod zone;
 
 pub use atomic::{atomic_write, sweep_temps};
@@ -43,7 +48,8 @@ pub use collections::{
 };
 pub use config::{move_config, CONFIG_DIR};
 pub use core::{
-    core_for_platform, read_selected_cores, write_selected_core, Core, SELECTED_CORE_FILE,
+    core_for_platform, default_core, read_selected_cores, write_default_core, write_selected_core,
+    Core, SELECTED_CORE_FILE,
 };
 pub use gb_palette::{GbColors, GbPalette};
 pub use gba::{header_clean, header_code, header_title, header_title_code};
@@ -55,19 +61,27 @@ pub use guides::{
 pub use nds_header::{read_banner, NdsBanner};
 pub use overlay::{overlay_entries, OverlayEntry, OverlayPart};
 pub use platform::Platform;
+pub use play_log::{
+    month_before, month_key, month_span, play_log_path, play_time_text, read_play_log,
+    update_play_log, write_play_log, MonthPlay, PlayLog, PlayRecord,
+};
 pub use ring::{is_stamp, StateEntry, StateRing, RING_MAX};
 pub use scan::{
-    clean_label, initial, is_hidden, label_tags, listing, scan, scan_platform, sort_key, Cart,
-    StoreError,
+    clean_label, initial, is_hidden, label_tags, listing, scan, scan_platform, scan_shelf,
+    sort_carts, sort_key, sort_name, Cart, StoreError,
 };
+pub use scan::{folder_game, in_own_folder};
 pub use shots::{shot_stamp, ShotDir, ShotEntry, SCREENSHOTS_DIR};
 pub use slot_state::{
-    legacy_turbo_off, read_slot_state, write_slot_state, Appearance, BezelPick, Blending, Recent,
-    Scale, Shader, ShelfMode, SlotState, Stretch, WallpaperPick, WallpaperTint, BLUE_LIGHT_MAX,
-    BRIGHTNESS_MAX, CONTRAST_MAX, DIM_MAX, FF_SPEEDS, FF_SPEED_DEFAULT, RECENTS_MAX,
-    SATURATION_MAX, SUNLIGHT_MAX, VOLUME_MAX,
+    bezel_for_scale, bezel_scale, legacy_turbo_off, read_slot_state, screen_keys, state_lines,
+    volume_cap, with_state_lines, write_slot_state, Appearance,
+    BatteryDisplay, BezelPick, CleanResets, Blending, KidMode, Recent, Scale, Shader, ShelfMode, SlotState,
+    Stretch, WallpaperPick, WallpaperTint, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, CONTRAST_MAX, DIM_MAX,
+    FF_SPEEDS, FF_SPEED_DEFAULT, KID_SHELF_ALL, LID_OFF_MIN, RECENTS_MAX, SATURATION_MAX,
+    SUNLIGHT_MAX, VOLUME_MAX,
 };
 pub use stamp::{
     civil_from_days, days_from_civil, days_in_month, format_stamp, parse_stamp, stamp_now,
 };
+pub use ws::ws_vertical;
 pub use zone::Zone;

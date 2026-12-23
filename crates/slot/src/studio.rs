@@ -121,7 +121,7 @@ fn rgb_of(d: [u8; 6]) -> [u8; 3] {
 
 fn writable(cart: &Cart) -> bool {
     #[cfg(feature = "nds")]
-    if cart.platform == Platform::Nds {
+    if cart.platform.hardware() == Platform::Nds {
         return false;
     }
     let _ = cart;
@@ -157,6 +157,7 @@ impl Studio {
                 outline: Outline::Auto,
                 colour: auto.colour,
                 finish: finish_of(auto),
+                back: auto.back,
             },
             left_label: 0,
             marker_below: false,
@@ -373,6 +374,7 @@ impl Studio {
                     outline: self.current_shell().outline,
                     colour: preset.colour,
                     finish: finish_of(preset),
+                    back: preset.back,
                 });
             }
             (Target::Label, Chip::Current) => self.ground = self.opened_ground,

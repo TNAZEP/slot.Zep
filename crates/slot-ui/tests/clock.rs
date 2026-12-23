@@ -46,21 +46,3 @@ fn the_carousel_clock_reads_on_either_hour_clock() {
     assert_eq!(time_text(at("2026-08-09_00-30-00"), false), "12:30 AM");
     assert_eq!(time_text(at("2026-08-09_12-00-00"), false), "12:00 PM");
 }
-
-#[test]
-fn japanese_dates_edit_in_display_order() {
-    use slot_ui::{ClockPicker, ClockRow, Part};
-    slot_ui::i18n::set_language(slot_store::Language::Japanese);
-    let mut picker = ClockPicker::from_ymd(2026, 12, 19);
-    assert_eq!(picker.value_text(ClockRow::Date), "2026年12月19日");
-    assert_eq!(
-        slot_ui::date_time_text(picker.secs(), true),
-        "12月19日 00:00"
-    );
-    picker.a();
-    for part in [Part::Year, Part::Month, Part::Day] {
-        assert_eq!(picker.part(), Some(part));
-        assert!(picker.faces().caret.is_some());
-        picker.right();
-    }
-}

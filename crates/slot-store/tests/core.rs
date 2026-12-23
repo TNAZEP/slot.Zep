@@ -302,26 +302,187 @@ fn writing_a_core_moves_a_line_without_a_system_onto_one_with() {
     assert_eq!(text, "GBA/Emerald = gpsp\n");
 }
 
-#[cfg(not(feature = "nds"))]
 #[test]
-fn the_core_list_has_three_entries() {
-    assert_eq!(Core::ALL.len(), 3);
+fn the_core_list_has_sixteen_entries() {
+    // slotPlus: Slot's three and armGBA (3.3), then slotPlus's six, then the experiment, then
+    // PokeDaisy's three (its DS core from 3.4), then fake-08 and the player's own PICO-8 (3.3).
+    assert_eq!(Core::ALL.len(), 16);
 }
 
-#[cfg(feature = "nds")]
 #[test]
-fn nds_games_always_run_dsperate() {
-    let d = root_with(Some("x=mgba\n"));
+fn pico8_plays_on_fake08_or_the_players_own() {
     assert_eq!(
-        core_for_platform(d.path(), "x", Platform::Nds, Core::Gambatte),
-        Core::Dsperate
+        Core::choices(Platform::Pico8),
+        vec![Core::Fake08, Core::Pico8]
     );
     assert_eq!(
-        core_for_platform(d.path(), "y", Platform::Nds, Core::Mgba),
-        Core::Dsperate
+        Core::board(Platform::Pico8),
+        vec![Core::Fake08, Core::Pico8]
     );
-    assert!(Core::Dsperate.runs(Platform::Nds));
-    assert!(!Core::Dsperate.runs(Platform::Gba));
-    assert!(!Core::Mgba.runs(Platform::Nds));
-    assert_eq!(Core::parse("dsperate"), Some(Core::Dsperate));
+    assert_eq!(Core::default_for(Platform::Pico8), Core::Fake08);
+    assert_eq!(Core::parse("fake08"), Some(Core::Fake08));
+    assert_eq!(Core::parse("pico8"), Some(Core::Pico8));
+    assert_eq!(Core::BY_INDEX[Core::Fake08.index()], Core::Fake08);
+    assert_eq!(Core::BY_INDEX[Core::Pico8.index()], Core::Pico8);
+    assert!(!Core::Pico8.keeps_states());
+}
+
+#[test]
+fn a_cart_left_on_the_players_pico8_plays_on_fake08_once_that_is_gone() {
+    let d = tempdir().unwrap();
+    write_selected_core(d.path(), Platform::Pico8, "celeste", Core::Pico8).unwrap();
+    let gb = Core::Mgba;
+    assert_eq!(
+        core_for_platform(d.path(), "celeste", Platform::Pico8, gb),
+        Core::Fake08
+    );
+    std::fs::create_dir_all(d.path().join("Bios")).unwrap();
+    std::fs::write(d.path().join("Bios/pico8_64"), b"").unwrap();
+    std::fs::write(d.path().join("Bios/pico8.dat"), b"").unwrap();
+    assert_eq!(
+        core_for_platform(d.path(), "celeste", Platform::Pico8, gb),
+        Core::Pico8
+    );
+}
+
+#[test]
+fn slotplus_systems_have_one_core_each() {
+    assert_eq!(
+        Core::choices(Platform::Gba),
+        vec![Core::Mgba, Core::Gpsp, Core::Armgba]
+    );
+    assert_eq!(
+        Core::choices(Platform::Gb),
+        vec![Core::Mgba, Core::Armgba, Core::Gambatte]
+    );
+    assert_eq!(Core::choices(Platform::Ws), vec![Core::Cygne]);
+    assert_eq!(Core::choices(Platform::Lynx), vec![Core::Lynx]);
+    assert_eq!(Core::choices(Platform::Gg), vec![Core::Gearsystem]);
+    assert_eq!(Core::pair(Platform::Ws), [Core::Cygne, Core::Cygne]);
+}
+
+#[test]
+fn a_lynx_cart_always_gets_beetle_lynx_whatever_the_card_says() {
+    let d = root_with(Some("Chips Challenge = mgba\n"));
+    assert_eq!(
+        core_for_platform(d.path(), "Chips Challenge", Platform::Lynx, Core::Gambatte),
+        Core::Lynx
+    );
+    assert_eq!(Core::default_for(Platform::Lynx), Core::Lynx);
+    assert!(!Core::Mgba.runs(Platform::Lynx));
+    assert!(!Core::Gambatte.runs(Platform::Ws));
+    assert!(!Core::Lynx.runs(Platform::Gba));
+}
+
+#[test]
+fn a_game_gear_cart_always_gets_gearsystem_whatever_the_card_says() {
+    let d = root_with(Some("Sonic Chaos = mgba\n"));
+    assert_eq!(
+        core_for_platform(d.path(), "Sonic Chaos", Platform::Gg, Core::Gambatte),
+        Core::Gearsystem
+    );
+    assert_eq!(Core::default_for(Platform::Gg), Core::Gearsystem);
+    assert!(!Core::Mgba.runs(Platform::Gg));
+    assert!(!Core::Gearsystem.runs(Platform::Gb));
+    assert!(!Core::Gearsystem.runs(Platform::Gba));
+}
+
+#[test]
+fn gearsystem_is_named_and_parsed_the_way_its_library_is() {
+    assert_eq!(Core::Gearsystem.as_str(), "gearsystem");
+    assert_eq!(Core::parse("Gearsystem"), Some(Core::Gearsystem));
+    assert_eq!(Core::Gearsystem.text(), "Gearsystem");
+    assert_eq!(Core::BY_INDEX[Core::Gearsystem.index()], Core::Gearsystem);
+}
+
+#[test]
+fn a_hucard_always_gets_beetle_pce_fast() {
+    let d = root_with(Some("Bonk = mgba\n"));
+    assert_eq!(
+        core_for_platform(d.path(), "Bonk", Platform::Tg16, Core::Gambatte),
+        Core::Pce
+    );
+    assert_eq!(Core::default_for(Platform::Tg16), Core::Pce);
+    assert_eq!(Core::choices(Platform::Tg16), vec![Core::Pce]);
+    assert!(!Core::Pce.runs(Platform::Gba));
+    assert_eq!(Core::Pce.as_str(), "pce");
+    assert_eq!(Core::parse("PCE"), Some(Core::Pce));
+    assert_eq!(Core::Pce.text(), "Beetle PCE Fast");
+    assert_eq!(Core::BY_INDEX[Core::Pce.index()], Core::Pce);
+}
+
+#[test]
+fn a_neogeo_pocket_cart_always_gets_beetle_neopop() {
+    let d = root_with(Some("Metal Slug = mgba\n"));
+    assert_eq!(
+        core_for_platform(d.path(), "Metal Slug", Platform::Ngp, Core::Gambatte),
+        Core::Ngp
+    );
+    assert_eq!(Core::default_for(Platform::Ngp), Core::Ngp);
+    assert_eq!(Core::choices(Platform::Ngp), vec![Core::Ngp]);
+    assert!(!Core::Ngp.runs(Platform::Gg));
+    assert!(!Core::Gearsystem.runs(Platform::Ngp));
+    assert_eq!(Core::Ngp.as_str(), "ngp");
+    assert_eq!(Core::parse("NGP"), Some(Core::Ngp));
+    assert_eq!(Core::Ngp.text(), "Beetle NeoPop");
+    assert_eq!(Core::BY_INDEX[Core::Ngp.index()], Core::Ngp);
+}
+
+/// slotPlus 3.3: one core for a whole system. Every cart of it switches, picked one at a time
+/// or not, and so does a cart that arrives later; other systems keep theirs; a cart can still
+/// be changed on its own afterwards.
+#[test]
+fn a_systems_default_core_moves_every_cart_of_it_now_and_later() {
+    let d = tempfile::tempdir().unwrap();
+    write_selected_core(d.path(), Platform::Gba, "Emerald", Core::Gpsp).unwrap();
+    write_selected_core(d.path(), Platform::Gba, "Ruby", Core::Mgba).unwrap();
+    write_selected_core(d.path(), Platform::Gbc, "Crystal", Core::Mgba).unwrap();
+    assert_eq!(slot_store::default_core(d.path(), Platform::Gba), None);
+
+    slot_store::write_default_core(d.path(), Platform::Gba, Core::Armgba, &["Emerald", "Ruby"])
+        .unwrap();
+    assert_eq!(
+        slot_store::default_core(d.path(), Platform::Gba),
+        Some(Core::Armgba)
+    );
+    for stem in ["Emerald", "Ruby", "Arrived Later"] {
+        assert_eq!(
+            core_for_platform(d.path(), stem, Platform::Gba, Core::Gambatte),
+            Core::Armgba,
+            "{stem}"
+        );
+    }
+    assert_eq!(
+        core_for_platform(d.path(), "Crystal", Platform::Gbc, Core::Gambatte),
+        Core::Mgba,
+        "another system's cart moved"
+    );
+    assert!(!read_selected_cores(d.path())
+        .keys()
+        .any(|k| k.ends_with('*')));
+
+    write_selected_core(d.path(), Platform::Gba, "Emerald", Core::Gpsp).unwrap();
+    assert_eq!(
+        core_for_platform(d.path(), "Emerald", Platform::Gba, Core::Gambatte),
+        Core::Gpsp
+    );
+    assert_eq!(
+        core_for_platform(d.path(), "Ruby", Platform::Gba, Core::Gambatte),
+        Core::Armgba
+    );
+}
+
+/// A Game Boy default goes ahead of the old hidden `gb_core` setting.
+#[test]
+fn a_game_boy_default_goes_ahead_of_gb_core() {
+    let d = tempfile::tempdir().unwrap();
+    slot_store::write_default_core(d.path(), Platform::Gb, Core::Armgba, &[]).unwrap();
+    assert_eq!(
+        core_for_platform(d.path(), "Red", Platform::Gb, Core::Mgba),
+        Core::Armgba
+    );
+    assert_eq!(
+        core_for_platform(d.path(), "Gold", Platform::Gbc, Core::Mgba),
+        Core::Mgba
+    );
 }

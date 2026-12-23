@@ -12,6 +12,7 @@ fn gba(finish: ShellFinish) -> Cart {
             outline: Outline::Auto,
             colour: [0xc2, 0x33, 0x2e],
             finish,
+            back: None,
         }),
         title: "PROBE".into(),
         tags: Vec::new(),

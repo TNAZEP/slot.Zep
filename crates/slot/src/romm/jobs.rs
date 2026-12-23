@@ -20,8 +20,9 @@ const MAX_PENDING: u64 = 600;
 const MAX_TRIES: u8 = 3;
 const TRIES_SPENT: &str = "Download kept failing";
 const ROM_GONE: &str = "Game is gone from the server";
-const INSTALLS_OFF: &str = "Installs off on server";
-const NO_PERMISSIONS: &str = "Pairing lacks permissions";
+/// Shown on the RomM page (translated there); a failure's reason goes to the server as it is.
+const INSTALLS_OFF: &str = slot_ui::lang::to_translate("Installs off on server");
+const NO_PERMISSIONS: &str = slot_ui::lang::to_translate("Pairing lacks permissions");
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum RommJob {
@@ -39,6 +40,14 @@ pub enum PairFail {
     TooOld,
     Denied,
     Expired,
+    /// slotPlus 3.4.1, RetroShelf: the handheld's Wi-Fi address, which names it to
+    /// RetroShelf, couldn't be read.
+    NoAddress,
+    /// slotPlus 3.4.1, RetroShelf: the server answered, and said no.
+    Refused,
+    /// slotPlus 3.4.1, RetroShelf: the server answered with an error of its own, or asked
+    /// for fewer requests.
+    Busy,
 }
 
 #[derive(Clone, Debug, PartialEq)]

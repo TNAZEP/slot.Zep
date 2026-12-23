@@ -128,12 +128,54 @@ fn temps_empty(root: &Path) -> bool {
 }
 
 #[test]
-fn target_dir_maps_the_three_slugs() {
+fn target_dir_maps_the_slugs_of_every_system_slotplus_plays() {
     assert_eq!(target_dir("gb"), Some(Platform::Gb));
     assert_eq!(target_dir("gbc"), Some(Platform::Gbc));
     assert_eq!(target_dir("GBA"), Some(Platform::Gba));
+    assert_eq!(target_dir("wonderswan"), Some(Platform::Ws));
+    assert_eq!(target_dir("wonderswan-color"), Some(Platform::Ws));
+    assert_eq!(target_dir("lynx"), Some(Platform::Lynx));
+    assert_eq!(target_dir("gamegear"), Some(Platform::Gg));
+    assert_eq!(target_dir("neo-geo-pocket"), Some(Platform::Ngp));
+    assert_eq!(target_dir("neo-geo-pocket-color"), Some(Platform::Ngp));
+    assert_eq!(target_dir("tg16"), Some(Platform::Tg16));
+    assert_eq!(target_dir("pokemon-mini"), Some(Platform::Pm));
+    assert_eq!(target_dir("nds"), Some(Platform::Nds));
+    // slotPlus 3.3.2: RomM calls PICO-8 `pico`.
+    assert_eq!(target_dir("pico"), Some(Platform::Pico8));
+    assert_eq!(target_dir("pico-8"), Some(Platform::Pico8));
     assert_eq!(target_dir("gbav"), None);
+    assert_eq!(target_dir("supergrafx"), None);
+    assert_eq!(target_dir("nintendo-dsi"), None);
     assert_eq!(target_dir("snes"), None);
+}
+
+/// slotPlus: a game for one of slotPlus's own systems lands on its shelf, in its folder,
+/// a WonderSwan Color game among the WonderSwan's.
+#[test]
+fn games_for_slotplus_systems_land_in_their_folders() {
+    for (slug, file, dir) in [
+        ("wonderswan-color", "Judgement Silversword.wsc", "WS"),
+        ("lynx", "Chip's Challenge.lnx", "Lynx"),
+        ("gamegear", "Sonic Chaos.gg", "GG"),
+        ("neo-geo-pocket-color", "Puzzle Link.ngc", "NGP"),
+        ("tg16", "Bonk's Adventure.pce", "TG16"),
+        ("pokemon-mini", "Pokemon Party mini.min", "PokeMini"),
+        ("nds", "Picross DS.nds", "NDS"),
+        ("pico", "15 Hearts.p8.png", "PICO8"),
+        ("pico", "Celeste Classic.p8", "PICO8"),
+    ] {
+        let d = tempdir().unwrap();
+        let api = Fake::new(slug, file, b"rom".to_vec());
+        let done = run(d.path(), &api).unwrap();
+        assert_eq!(done.outcome, Outcome::Done, "{slug}");
+        let platform = target_dir(slug).unwrap();
+        assert_eq!(platform.dir_name(), dir, "{slug}");
+        assert!(
+            d.path().join("Games").join(dir).join(file).exists(),
+            "{slug}"
+        );
+    }
 }
 
 #[test]
@@ -196,7 +238,7 @@ fn other_platform_fails_with_reason() {
         d.path(),
         &Fake::new("snes", "Mario.sfc", b"x".to_vec()),
     ));
-    assert_eq!(reason, "slot only plays GB, GBC and GBA");
+    assert_eq!(reason, "slotPlus does not play this system");
 }
 
 #[test]
@@ -269,6 +311,14 @@ fn rename_failure_says_it_could_not_save() {
     slot::root::ensure(d.path());
     let games = d.path().join("Games/GBA");
     std::fs::set_permissions(&games, std::fs::Permissions::from_mode(0o555)).unwrap();
+    // slotPlus 3.4: root writes to a read-only folder anyway, so there the rename can't fail.
+    let probe = games.join(".probe");
+    if std::fs::write(&probe, b"").is_ok() {
+        let _ = std::fs::remove_file(&probe);
+        std::fs::set_permissions(&games, std::fs::Permissions::from_mode(0o755)).unwrap();
+        eprintln!("skipped: read-only folders don't stop this user (root), so this proves nothing");
+        return;
+    }
     let api = Fake::new("gba", "Game.gba", b"x".to_vec());
     let out = run(d.path(), &api);
     std::fs::set_permissions(&games, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -375,4 +425,15 @@ fn full_card_fails() {
 fn free_space_reads_the_real_card() {
     let d = tempdir().unwrap();
     assert!(free_space(d.path()) > 0);
+}
+
+/// slotPlus 3.3.2: a Sega Pico game under RomM's `pico` slug isn't a PICO-8 cart, and
+/// doesn't land on the PICO-8 shelf.
+#[test]
+fn a_sega_pico_game_under_pico_is_turned_away() {
+    let d = tempdir().unwrap();
+    let api = Fake::new("pico", "Sonic Gameworld.md", b"rom".to_vec());
+    let done = run(d.path(), &api).unwrap();
+    assert!(matches!(done.outcome, slot::romm::Outcome::Failed(_)), "{:?}", done.outcome);
+    assert!(!d.path().join("Games/PICO8/Sonic Gameworld.md").exists());
 }

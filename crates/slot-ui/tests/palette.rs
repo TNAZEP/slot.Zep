@@ -16,7 +16,9 @@ fn neutrals_run_white_to_black() {
 #[test]
 fn colors_start_with_red() {
     let (_, colors) = arranged();
-    assert_eq!(name(colors[0]), "Pokémon Red");
+    // slotPlus: the Famicom Mini's deep red sorts just ahead of Pokémon Red.
+    assert_eq!(name(colors[0]), "Famicom Mini red and white");
+    assert_eq!(name(colors[1]), "Pokémon Red");
     assert_eq!(colors.len(), shell_presets().len() - 9);
 }
 

@@ -693,19 +693,3 @@ fn sheet(cart: &slot_store::Cart, rgb: [u8; 3]) -> Vec<u8> {
         .flat_map(|_| [rgb[0], rgb[1], rgb[2], 255])
         .collect()
 }
-
-#[test]
-fn japanese_rom_names_use_printed_labels_even_in_english() {
-    assert_eq!(clean_label("カ\u{3099}ラス"), "ガラス");
-    let d = tmp_root();
-    write_rom(&d, "ポケットモンスター 赤 (Japan).gba", "TEST");
-    let cart = &scan(d.path()).unwrap()[0];
-    assert_eq!(label_text(cart), "ポケットモンスター 赤");
-    assert!(!slot_ui::writes_by_hand(cart));
-    let english = cart_face(cart);
-    let title = slot_ui::title_line_face(&label_text(cart));
-    assert!(title.rgba.chunks_exact(4).any(|p| p[3] != 0));
-    slot_ui::i18n::set_language(slot_store::Language::Japanese);
-    assert_eq!(cart_face(cart).rgba, english.rgba);
-    assert_eq!(slot_ui::title_line_face(&label_text(cart)).rgba, title.rgba);
-}

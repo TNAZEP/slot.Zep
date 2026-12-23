@@ -19,6 +19,15 @@ fn seated(cart: &str) -> SlotState {
     }
 }
 
+/// slotPlus 3.4: whether a read-only folder stops a write here. It doesn't for root, which
+/// the workspace's tests run as; there a test that needs it can only skip.
+fn read_only_holds(dir: &Path) -> bool {
+    let probe = dir.join(".probe");
+    let wrote = std::fs::write(&probe, b"").is_ok();
+    let _ = std::fs::remove_file(&probe);
+    !wrote
+}
+
 fn set_mode(dir: &Path, mode: u32) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).expect("chmod");
@@ -84,6 +93,11 @@ fn an_unchanged_battery_save_is_not_rewritten() {
     std::fs::write(d.path().join("Saves/GBA/Emerald.sav"), b"savdata").unwrap();
     let saves = d.path().join("Saves/GBA");
     set_mode(&saves, 0o555);
+    if !read_only_holds(&saves) {
+        set_mode(&saves, 0o755);
+        eprintln!("skipped: read-only folders don't stop this user (root), so this proves nothing");
+        return;
+    }
     let unchanged = eject(
         d.path(),
         Platform::Gba,
@@ -108,6 +122,37 @@ fn an_unchanged_battery_save_is_not_rewritten() {
         changed.is_err(),
         "the directory stayed writable, so the first half proved nothing"
     );
+}
+
+#[test]
+fn eject_preserves_the_levels() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    write_slot_state(
+        d.path(),
+        &SlotState {
+            cart: Some("Emerald".into()),
+            brightness: 2,
+            blue_light: 7,
+            volume: 35,
+            muted: true,
+            clock_set: true,
+            ..SlotState::default()
+        },
+    )
+    .unwrap();
+    eject(
+        d.path(),
+        Platform::Gba,
+        Core::Mgba,
+        "Emerald",
+        Some(&[0u8; 8]),
+        None,
+        &read_slot_state(d.path()),
+    )
+    .unwrap();
+    let s = read_slot_state(d.path());
+    assert_eq!((s.brightness, s.blue_light, s.volume), (2, 7, 35));
+    assert!(s.muted, "the cart came out and the sound came back");
 }
 
 #[test]
@@ -343,6 +388,8 @@ fn an_eject_saves_the_state_with_both_resume_rows_off() {
     write_slot_state(
         d.path(),
         &SlotState {
+            resume_insert: false,
+            resume_power_on: false,
             ..seated("Emerald")
         },
     )
@@ -380,34 +427,4 @@ fn an_eject_is_on_the_card_once_saves_settle() {
         1024
     );
     assert_eq!(read_slot_state(d.path()).cart, None);
-}
-
-#[test]
-fn eject_preserves_the_levels() {
-    let d = tmp_root_with_carts(&["Emerald"]);
-    write_slot_state(
-        d.path(),
-        &SlotState {
-            cart: Some("Emerald".into()),
-            brightness: 2,
-            volume: 35,
-            muted: true,
-            clock_set: true,
-            ..SlotState::default()
-        },
-    )
-    .unwrap();
-    eject(
-        d.path(),
-        Platform::Gba,
-        Core::Mgba,
-        "Emerald",
-        Some(&[0u8; 8]),
-        None,
-        &read_slot_state(d.path()),
-    )
-    .unwrap();
-    let s = read_slot_state(d.path());
-    assert_eq!((s.brightness, s.volume), (2, 35));
-    assert!(s.muted, "the cart came out and the sound came back");
 }

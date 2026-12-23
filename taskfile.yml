@@ -4,33 +4,65 @@ vars:
   CORE: vendor/mgba_libretro.dylib
   GPSP_HOST: vendor/gpsp_libretro.dylib
   GAMBATTE_HOST: vendor/gambatte_libretro.dylib
-  MGBA_COMMIT: e31759b24e7a4e3899285ff720d7b573ac328ae7
-  GPSP_COMMIT: 7b2dd37394e2822110cacef321e9bb291a305b77
+  MGBA_COMMIT: 7a12d6d4b9acb14c0ae62c9166b6a2f3d08007f6
+  GPSP_COMMIT: 5819380c2ffb0900219d700a382ee68c464ebb99
+  # slotPlus 3.3: armGBA v2.1.1, the third GBA core.
+  ARMGBA_COMMIT: a70182ade0ff4e8eef3f0c987627739e0aa12401
+  CYGNE_COMMIT: 4b01295838ea89e3f1355bbe4cb5cf98aa6108cd
+  LYNX_COMMIT: fcdefcfb3c11d6d2e71be076a5d3df2e88ab73ed
+  # Gearsystem 3.9.27
+  GEARSYSTEM_COMMIT: 7babc530c30b5bfd06f300a899e44074f8cadcbc
+  # PokeMini (libretro), 2026-07-31
+  POKEMINI_COMMIT: 132111b76343559860532a1ccc094f93f1ed5650
+  # slotPlus 3.3: fake-08 (jtothebell/fake-08 master, 2026-06-13, as plorpOS and ROCKNIX pin it)
+  # and its z8lua submodule at the commit that tree points to.
+  FAKE08_COMMIT: 814991a2571ad3970e386cef48f3b148aa1c27b9
+  FAKE08_Z8LUA_COMMIT: e6928578d46b61fd5ea30cfcf547e855a30a0553
+  FAKE08_COMMITS: "{{.FAKE08_COMMIT}},{{.FAKE08_Z8LUA_COMMIT}}"
+  # slotPlus 3.3: SDL2 for the player's own PICO-8 (BaseOS has no aarch64 SDL2), as plorpOS
+  # builds it, and the release tarball's sha256.
+  SDL2_VERSION: 2.30.8
+  SDL2_SHA256: 380c295ea76b9bd72d90075793971c8bcb232ba0a69a9b14da4ae8f603350058
   GAMBATTE_COMMIT: 77f2567d718b8973d02caa2daa8dce4953faf811
-  ANDROID_NDK:
-    sh: echo "${ANDROID_NDK:-$HOME/Library/Android/sdk/ndk/30.0.15729638}"
-  ANDROID_LIBS: vendor/android/arm64-v8a
-  ANDROID_SDK:
-    sh: echo "${ANDROID_HOME:-$HOME/Library/Android/sdk}"
-  ANDROID_BUILD_TOOLS: '{{.ANDROID_SDK}}/build-tools/36.1.0'
-  DSPERATE_COMMIT: 47057892061017ea46c0d82c4c75cfd77b3e5ca9
+  # PokeDaisy: upstream's dev branch (1.7.1 beta; the user, 2026-12-15), cloned with the
+  # submodules it pins (mGBA, armGBA, zlib, dsperate-lr), whose commits go in the source's
+  # SLOTPLUS-SOURCE.txt. Pinned to 3a0a483c (dev, 2026-12-16), the first commit that built all
+  # three cores here (test build run 49808298901). 1.6.2.2 (fd7fbf65) before.
+  POKEDAISY_COMMIT: 3a0a483cb66a47d754e2b44a5491ada226846d24
+  DSPERATE_COMMIT: 0688b410e0fc7f373023a7b4b0eb6caf48ce5f6d
   EXFATPROGS_VERSION: 1.4.3
   EXFATPROGS_SHA256: 4b5052cba6ff9f6dcb1c63eeeac328620472c5b0b3caf3d38e4ada50e75469d3
   SLOT_IN_PROCESS: >-
-    --test bios --test core --test core_options --test e2e --test emu --test gb_palette_recolour --test gpsp --test gambatte_save
+    --test bios --test core --test core_options --test e2e --test emu --test gb_palette_recolour --test gg_core --test gpsp --test ngp_core --test pce_core --test gambatte_save
     --test link_ui --test mgba_gb_link --test mgba_link --test render_colour_correction
     --test render_gb_palette --test render_picture_modes --test render
     --test render_in_game_menu --test render_power_wake --test render_quick_menu
     --test render_shelf --test render_shelves --test render_screenshot --test render_gallery_stress --test render_clock
   IN_PROCESS: >-
     (package(slot) & (binary(bios) | binary(core) | binary(core_options) | binary(e2e) | binary(emu)
-    | binary(gb_palette_recolour) | binary(gpsp) | binary(gambatte_save) | binary(link_ui) | binary(mgba_gb_link)
+    | binary(gb_palette_recolour) | binary(gg_core) | binary(gpsp) | binary(gambatte_save) | binary(ngp_core) | binary(pce_core) | binary(link_ui) | binary(mgba_gb_link)
     | binary(mgba_link) | binary(render_colour_correction) | binary(render_gb_palette)
     | binary(render_picture_modes) | binary(render) | binary(render_in_game_menu)
     | binary(render_power_wake) | binary(render_quick_menu) | binary(render_shelf)
     | binary(render_shelves) | binary(render_screenshot) | binary(render_gallery_stress) | binary(render_clock)))
     | (package(slot-gfx) & binary(pipeline)) | (package(slot-ui) & binary(render_row_edges))
     | (package(slot-retro) & (binary(options) | binary(netpacket) | binary(libretro)))
+  NGP_COMMIT: a50d5ac288a81f2104ddf43195a4efdd15c72227
+  PCE_COMMIT: 3f946f277aef3aa99a95551618bbcd1dd2bda0d9
+  # Nintendo DS: DSperate's libretro wrapper, and DSperate itself, built as dsperate_libretro.so:
+  # from slotPlus 3.4 v4.6.0 on the wrapper's v4.6 branch (v4.6.0-lr.1, which lays its threads out
+  # as DSperate's own frontend does), to try with Config/ds_tune.txt's `version = 4.6`; 3.4.1
+  # before. Its patches are cores/dsperate/v46, its wrapper's own among them.
+  DSPERATE_LR_COMMIT: aaa949075c23bd361302c24b1e6da1981579f6d8
+  DSPERATE_COMMIT: 6e87946d10732cd6d56b6399bdf4d53029086b42
+  # The newest DSperate, built beside the pinned one as dsperate_next_libretro.so for trying on the
+  # handheld (Config/ds_tune.txt: version = next): v4.4.2, and the wrapper's v4.2 branch, which adds
+  # dsperate_timing (classic keeps 3.x's CPU costs). Its own DSperate patches are cores/dsperate/next.
+  DSPERATE_NEXT_LR_COMMIT: 741e2fc0229f56b33d40c9bea6cbf69bc853f7e8
+  DSPERATE_NEXT_COMMIT: 61539c5d92c60f3eafb30bf36d1a8e9927fddba4
+  # GCC 13.3.0 (releases/gcc-13.3.0), the GCC DSperate's default PGO profile is made with:
+  # built into /opt/gcc-13.3 by toolchain:gcc13 for the DSperate core alone.
+  GCC13_COMMIT: b71f1de6e9cf7181a288c0f39f9b1ef6580cf5c8
 
 tasks:
   default:
@@ -250,7 +282,8 @@ tasks:
       ROOT: '{{.ROOT | default "./sdcard"}}'
     cmds:
       - ./target/debug/slot --init-root {{.ROOT}}
-      - 'echo "content root ready at {{.ROOT}}: roms in Games/GBA, Games/GB or Games/GBC, labels in the matching Labels/GBA, Labels/GB or Labels/GBC, battery saves in the matching Saves/GBA, Saves/GB or Saves/GBC, save states under the matching States/GBA, States/GB or States/GBC, gba_bios.bin in BIOS, pngs in Wallpapers"'
+      - 'echo "content root ready at {{.ROOT}}: roms in Games/GBA, Games/GBAV, Games/GB, Games/GBC, Games/WS, Games/Lynx, Games/GG, Games/NGP or Games/TG16, labels in the matching Labels/GBA, Labels/GBAV, Labels/GB, Labels/GBC, Labels/WS, Labels/Lynx, Labels/GG, Labels/NGP or Labels/TG16, battery saves in the matching Saves/GBA, Saves/GBAV, Saves/GB, Saves/GBC, Saves/WS, Saves/Lynx, Saves/GG, Saves/NGP or Saves/TG16, save states under the matching States/GBA, States/GBAV, States/GB, States/GBC, States/WS, States/Lynx, States/GG, States/NGP or States/TG16, gba_bios.bin and lynxboot.img in BIOS, pngs in Wallpapers"'
+      - 'echo "nothing is moved for you: a file loose at the top of Games/, Saves/, Labels/ or States/ is left where it is and never reaches the shelf"'
 
   run:
     desc: >-
@@ -397,6 +430,38 @@ tasks:
       - cp vendor/gpsp_libretro.so.meta vendor/gpsp-src.meta
       - 'echo "built vendor/gpsp_libretro.so from vendor/gpsp-src.tar.gz @ {{.GPSP_COMMIT}}"'
 
+  core:armgba:
+    desc: >-
+      Build the aarch64 linux armGBA core from its pinned source archive, which ships beside it
+      as its GPL-2.0 section 3(a) corresponding source
+    status:
+      - test -f vendor/armgba_libretro.so
+      - test -f vendor/armgba-src.tar.gz
+      - test "$(cat vendor/armgba-src.sha 2>/dev/null)" = "{{.ARMGBA_COMMIT}}"
+      - test "$(cat vendor/armgba_libretro.so.meta 2>/dev/null)" = "$(sh cores/armgba/build.sh stamp {{.ARMGBA_COMMIT}})"
+      - test "$(cat vendor/armgba-src.meta 2>/dev/null)" = "$(sh cores/armgba/build.sh stamp {{.ARMGBA_COMMIT}})"
+    cmds:
+      - |
+        set -euo pipefail
+        mkdir -p vendor
+        rm -f vendor/armgba_libretro.so vendor/armgba_libretro.so.meta \
+              vendor/armgba-src.tar.gz vendor/armgba-src.sha vendor/armgba-src.meta
+        curl -fsSL -o vendor/armgba-src.tar.gz \
+          "https://github.com/MagnominusGit/armGBA/archive/{{.ARMGBA_COMMIT}}.tar.gz"
+        # The repo was renamed armGBA -> arqGBA upstream; GitHub redirects the old URL and
+        # names the archive folder after the new name, so accept either.
+        tar -tzf vendor/armgba-src.tar.gz \
+          | grep -E "^ar[mq]GBA-{{.ARMGBA_COMMIT}}/CMakeLists.txt$" > /dev/null
+      - task: device:sh
+        vars:
+          CMD: >-
+            sh cores/armgba/build.sh build {{.ARMGBA_COMMIT}} vendor/armgba-src.tar.gz
+            target-device/armgba vendor/armgba_libretro.so
+      - file vendor/armgba_libretro.so | grep -q aarch64
+      - echo "{{.ARMGBA_COMMIT}}" > vendor/armgba-src.sha
+      - cp vendor/armgba_libretro.so.meta vendor/armgba-src.meta
+      - 'echo "built vendor/armgba_libretro.so from vendor/armgba-src.tar.gz @ {{.ARMGBA_COMMIT}}"'
+
   core:gpsp:update:
     desc: Refetch gpSP's source archive and rebuild the core from it, even if the set is current
     cmds:
@@ -404,63 +469,372 @@ tasks:
         rm -f vendor/gpsp_libretro.so vendor/gpsp_libretro.so.meta vendor/gpsp-src.tar.gz
         vendor/gpsp-src.sha vendor/gpsp-src.meta
       - task: core:gpsp
-
-  core:dsperate:host:
+  
+  core:cygne:
     desc: >-
-      Build DSperate for the Mac as vendor/slot_ds.dylib, from the same pinned source with
-      the macOS patches and without the JIT, so task run:ds plays DS games
-    platforms: [darwin]
+        Build the aarch64 linux Beetle WonderSwan (Cygne) core from its pinned source archive,
+        which ships beside it as its GPL-2.0 corresponding source
     status:
-      - test -f vendor/slot_ds.dylib
-      - test "$(cat vendor/slot_ds.dylib.meta 2>/dev/null)" = "$(sh cores/dsperate/build.sh host-stamp {{.DSPERATE_COMMIT}})"
+      - test -f vendor/cygne_libretro.so
+      - test -f vendor/cygne-src.tar.gz
+      - test "$(cat vendor/cygne-src.sha 2>/dev/null)" = "{{.CYGNE_COMMIT}}"
+      - test "$(cat vendor/cygne_libretro.so.meta 2>/dev/null)" = "$(sh cores/cygne/build.sh stamp {{.CYGNE_COMMIT}})"
+      - test "$(cat vendor/cygne-src.meta 2>/dev/null)" = "$(sh cores/cygne/build.sh stamp {{.CYGNE_COMMIT}})"
     cmds:
       - |
         set -euo pipefail
         mkdir -p vendor
-        if [ "$(cat vendor/dsperate-src.sha 2>/dev/null)" != "{{.DSPERATE_COMMIT}}" ] || [ ! -f vendor/dsperate-src.tar.gz ]; then
-          curl -fsSL -o vendor/dsperate-src.tar.gz \
-            "https://github.com/beebono/DSperate/archive/{{.DSPERATE_COMMIT}}.tar.gz"
-        fi
-        tar -tzf vendor/dsperate-src.tar.gz | grep -q "^DSperate-{{.DSPERATE_COMMIT}}/src/core/nds.h$"
-        sh cores/dsperate/build.sh build-host {{.DSPERATE_COMMIT}} vendor/dsperate-src.tar.gz target-host/dsperate vendor
-      - file vendor/slot_ds.dylib | grep -q "Mach-O"
-      - 'echo "built vendor/slot_ds.dylib for the Mac @ {{.DSPERATE_COMMIT}}"'
+        rm -f vendor/cygne_libretro.so vendor/cygne_libretro.so.meta \
+              vendor/cygne-src.tar.gz vendor/cygne-src.sha vendor/cygne-src.meta
+        curl -fsSL -o vendor/cygne-src.tar.gz \
+          "https://github.com/libretro/beetle-wswan-libretro/archive/{{.CYGNE_COMMIT}}.tar.gz"
+        tar -tzf vendor/cygne-src.tar.gz | grep "^beetle-wswan-libretro-{{.CYGNE_COMMIT}}/Makefile$" > /dev/null
+      - task: device:sh
+        vars:
+          CMD: >-
+            sh cores/cygne/build.sh build {{.CYGNE_COMMIT}} vendor/cygne-src.tar.gz
+            target-device/cygne vendor/cygne_libretro.so
+      - file vendor/cygne_libretro.so | grep -q aarch64
+      - echo "{{.CYGNE_COMMIT}}" > vendor/cygne-src.sha
+      - cp vendor/cygne_libretro.so.meta vendor/cygne-src.meta
+      - 'echo "built vendor/cygne_libretro.so from vendor/cygne-src.tar.gz @ {{.CYGNE_COMMIT}}"'
+
+  core:lynx:
+    desc: >-
+        Build the aarch64 linux Beetle Lynx core from its pinned source archive,
+        which ships beside it as its GPL-2.0 corresponding source
+    status:
+      - test -f vendor/lynx_libretro.so
+      - test -f vendor/lynx-src.tar.gz
+      - test "$(cat vendor/lynx-src.sha 2>/dev/null)" = "{{.LYNX_COMMIT}}"
+      - test "$(cat vendor/lynx_libretro.so.meta 2>/dev/null)" = "$(sh cores/lynx/build.sh stamp {{.LYNX_COMMIT}})"
+      - test "$(cat vendor/lynx-src.meta 2>/dev/null)" = "$(sh cores/lynx/build.sh stamp {{.LYNX_COMMIT}})"
+    cmds:
+      - |
+        set -euo pipefail
+        mkdir -p vendor
+        rm -f vendor/lynx_libretro.so vendor/lynx_libretro.so.meta \
+              vendor/lynx-src.tar.gz vendor/lynx-src.sha vendor/lynx-src.meta
+        curl -fsSL -o vendor/lynx-src.tar.gz \
+          "https://github.com/libretro/beetle-lynx-libretro/archive/{{.LYNX_COMMIT}}.tar.gz"
+        tar -tzf vendor/lynx-src.tar.gz | grep "^beetle-lynx-libretro-{{.LYNX_COMMIT}}/Makefile$" > /dev/null
+      - task: device:sh
+        vars:
+          CMD: >-
+            sh cores/lynx/build.sh build {{.LYNX_COMMIT}} vendor/lynx-src.tar.gz
+            target-device/lynx vendor/lynx_libretro.so
+      - file vendor/lynx_libretro.so | grep -q aarch64
+      - echo "{{.LYNX_COMMIT}}" > vendor/lynx-src.sha
+      - cp vendor/lynx_libretro.so.meta vendor/lynx-src.meta
+      - 'echo "built vendor/lynx_libretro.so from vendor/lynx-src.tar.gz @ {{.LYNX_COMMIT}}"'
+
+  core:pokemini:
+    desc: >-
+        Build the aarch64 linux PokeMini (Pokémon mini) core from its pinned source archive,
+        which ships beside it as its GPL-3.0 corresponding source
+    status:
+      - test -f vendor/pokemini_libretro.so
+      - test -f vendor/pokemini-src.tar.gz
+      - test "$(cat vendor/pokemini-src.sha 2>/dev/null)" = "{{.POKEMINI_COMMIT}}"
+      - test "$(cat vendor/pokemini_libretro.so.meta 2>/dev/null)" = "$(sh cores/pokemini/build.sh stamp {{.POKEMINI_COMMIT}})"
+      - test "$(cat vendor/pokemini-src.meta 2>/dev/null)" = "$(sh cores/pokemini/build.sh stamp {{.POKEMINI_COMMIT}})"
+    cmds:
+      - |
+        set -euo pipefail
+        mkdir -p vendor
+        rm -f vendor/pokemini_libretro.so vendor/pokemini_libretro.so.meta \
+              vendor/pokemini-src.tar.gz vendor/pokemini-src.sha vendor/pokemini-src.meta
+        curl -fsSL -o vendor/pokemini-src.tar.gz \
+          "https://github.com/libretro/PokeMini/archive/{{.POKEMINI_COMMIT}}.tar.gz"
+        tar -tzf vendor/pokemini-src.tar.gz | grep "^PokeMini-{{.POKEMINI_COMMIT}}/Makefile.libretro$" > /dev/null
+      - task: device:sh
+        vars:
+          CMD: >-
+            sh cores/pokemini/build.sh build {{.POKEMINI_COMMIT}} vendor/pokemini-src.tar.gz
+            target-device/pokemini vendor/pokemini_libretro.so
+      - file vendor/pokemini_libretro.so | grep -q aarch64
+      - echo "{{.POKEMINI_COMMIT}}" > vendor/pokemini-src.sha
+      - cp vendor/pokemini_libretro.so.meta vendor/pokemini-src.meta
+      - 'echo "built vendor/pokemini_libretro.so from vendor/pokemini-src.tar.gz @ {{.POKEMINI_COMMIT}}"'
+
+  core:fake08:
+    desc: >-
+        Build the aarch64 linux fake-08 (PICO-8) core for the PICO-8 shelf, with plorpOS's
+        patches, from one source tarball put together from fake-08's and z8lua's pinned archives,
+        which ships beside it as its source
+    status:
+      - test -f vendor/fake08_libretro.so
+      - test -f vendor/fake08-src.tar.gz
+      - test "$(cat vendor/fake08-src.sha 2>/dev/null)" = "{{.FAKE08_COMMIT}}"
+      - test "$(cat vendor/fake08_libretro.so.meta 2>/dev/null)" = "$(sh cores/fake08/build.sh stamp {{.FAKE08_COMMITS}})"
+      - test "$(cat vendor/fake08-src.meta 2>/dev/null)" = "$(sh cores/fake08/build.sh stamp {{.FAKE08_COMMITS}})"
+    cmds:
+      - |
+        set -euo pipefail
+        mkdir -p vendor target-device/fake08-archives
+        rm -f vendor/fake08_libretro.so vendor/fake08_libretro.so.meta \
+              vendor/fake08-src.tar.gz vendor/fake08-src.sha vendor/fake08-src.meta
+        a=target-device/fake08-archives
+        curl -fsSL -o $a/fake08.tar.gz "https://github.com/jtothebell/fake-08/archive/{{.FAKE08_COMMIT}}.tar.gz"
+        curl -fsSL -o $a/z8lua.tar.gz "https://github.com/jtothebell/z8lua/archive/{{.FAKE08_Z8LUA_COMMIT}}.tar.gz"
+        sh cores/fake08/build.sh assemble {{.FAKE08_COMMITS}} $a/fake08.tar.gz $a/z8lua.tar.gz \
+          vendor/fake08-src.tar.gz
+      - task: device:sh
+        vars:
+          CMD: >-
+            sh cores/fake08/build.sh build {{.FAKE08_COMMITS}} vendor/fake08-src.tar.gz
+            target-device/fake08 vendor/fake08_libretro.so
+      - file vendor/fake08_libretro.so | grep -q aarch64
+      - echo "{{.FAKE08_COMMIT}}" > vendor/fake08-src.sha
+      - cp vendor/fake08_libretro.so.meta vendor/fake08-src.meta
+      - 'echo "built vendor/fake08_libretro.so from vendor/fake08-src.tar.gz @ {{.FAKE08_COMMIT}}"'
+
+  core:sdl2:
+    desc: >-
+        Build SDL2 for the player's own PICO-8 on the H700 handhelds (fbdev Mali EGL, ALSA),
+        from its pinned release tarball, which ships beside it as its source
+    status:
+      - test -f vendor/libSDL2-2.0.so.0
+      - test -f vendor/sdl2-src.tar.gz
+      - test "$(cat vendor/libSDL2-2.0.so.0.meta 2>/dev/null)" = "$(sh cores/sdl2/build.sh stamp {{.SDL2_VERSION}})"
+    cmds:
+      - |
+        set -euo pipefail
+        mkdir -p vendor
+        rm -f vendor/libSDL2-2.0.so.0 vendor/libSDL2-2.0.so.0.meta vendor/sdl2-src.tar.gz
+        curl -fsSL -o vendor/sdl2-src.tar.gz \
+          "https://github.com/libsdl-org/SDL/releases/download/release-{{.SDL2_VERSION}}/SDL2-{{.SDL2_VERSION}}.tar.gz"
+        echo "{{.SDL2_SHA256}}  vendor/sdl2-src.tar.gz" | sha256sum -c -
+      - task: device:sh
+        vars:
+          CMD: >-
+            sh cores/sdl2/build.sh build {{.SDL2_VERSION}} vendor/sdl2-src.tar.gz
+            target-device/sdl2 vendor/libSDL2-2.0.so.0
+      - file vendor/libSDL2-2.0.so.0 | grep -q aarch64
+      - 'echo "built vendor/libSDL2-2.0.so.0 (SDL {{.SDL2_VERSION}})"'
+
+  core:pokedaisy:
+    desc: >-
+        Build PokeDaisy's three aarch64 linux cores (GBA on armGBA, GB/GBC on mGBA, DS on
+        DSperate) for the PokeDaisy shelf, from one source tarball cloned from its pinned commit
+        with its submodules, which ships beside them as their GPL-3.0 corresponding source
+    status:
+      - test -f vendor/pokedaisy_gba_libretro.so
+      - test -f vendor/pokedaisy_gbc_libretro.so
+      - test -f vendor/pokedaisy_ds_libretro.so
+      - test -f vendor/pokedaisy-src.tar.gz
+      - test "$(cat vendor/pokedaisy-src.sha 2>/dev/null)" = "{{.POKEDAISY_COMMIT}}"
+      - test "$(cat vendor/pokedaisy_libretro.meta 2>/dev/null)" = "$(sh cores/pokedaisy/build.sh stamp {{.POKEDAISY_COMMIT}})"
+      - test "$(cat vendor/pokedaisy-src.meta 2>/dev/null)" = "$(sh cores/pokedaisy/build.sh stamp {{.POKEDAISY_COMMIT}})"
+    cmds:
+      - |
+        set -euo pipefail
+        mkdir -p vendor
+        rm -f vendor/pokedaisy_gba_libretro.so vendor/pokedaisy_gbc_libretro.so vendor/pokedaisy_ds_libretro.so \
+              vendor/pokedaisy_libretro.meta vendor/pokedaisy-src.tar.gz vendor/pokedaisy-src.sha vendor/pokedaisy-src.meta
+        sh cores/pokedaisy/build.sh fetch {{.POKEDAISY_COMMIT}} vendor/pokedaisy-src.tar.gz
+      - task: device:sh
+        vars:
+          CMD: >-
+            sh cores/pokedaisy/build.sh build {{.POKEDAISY_COMMIT}} vendor/pokedaisy-src.tar.gz
+            target-device/pokedaisy vendor
+      - file vendor/pokedaisy_gba_libretro.so | grep -q aarch64
+      - file vendor/pokedaisy_gbc_libretro.so | grep -q aarch64
+      - file vendor/pokedaisy_ds_libretro.so | grep -q aarch64
+      - echo "{{.POKEDAISY_COMMIT}}" > vendor/pokedaisy-src.sha
+      - cp vendor/pokedaisy_libretro.meta vendor/pokedaisy-src.meta
+      - 'echo "built vendor/pokedaisy_gba_libretro.so, _gbc_ and _ds_ @ {{.POKEDAISY_COMMIT}}"'
+
+  core:gearsystem:
+    desc: >-
+        Build the aarch64 linux Gearsystem (Game Gear) core from its pinned source archive,
+        which ships beside it as its GPL-3.0 corresponding source
+    status:
+      - test -f vendor/gearsystem_libretro.so
+      - test -f vendor/gearsystem-src.tar.gz
+      - test "$(cat vendor/gearsystem-src.sha 2>/dev/null)" = "{{.GEARSYSTEM_COMMIT}}"
+      - test "$(cat vendor/gearsystem_libretro.so.meta 2>/dev/null)" = "$(sh cores/gearsystem/build.sh stamp {{.GEARSYSTEM_COMMIT}})"
+      - test "$(cat vendor/gearsystem-src.meta 2>/dev/null)" = "$(sh cores/gearsystem/build.sh stamp {{.GEARSYSTEM_COMMIT}})"
+    cmds:
+      - |
+        set -euo pipefail
+        mkdir -p vendor
+        rm -f vendor/gearsystem_libretro.so vendor/gearsystem_libretro.so.meta \
+              vendor/gearsystem-src.tar.gz vendor/gearsystem-src.sha vendor/gearsystem-src.meta
+        curl -fsSL -o vendor/gearsystem-src.tar.gz \
+          "https://github.com/drhelius/Gearsystem/archive/{{.GEARSYSTEM_COMMIT}}.tar.gz"
+        tar -tzf vendor/gearsystem-src.tar.gz | grep "^Gearsystem-{{.GEARSYSTEM_COMMIT}}/platforms/libretro/Makefile$" > /dev/null
+      - task: device:sh
+        vars:
+          CMD: >-
+            sh cores/gearsystem/build.sh build {{.GEARSYSTEM_COMMIT}} vendor/gearsystem-src.tar.gz
+            target-device/gearsystem vendor/gearsystem_libretro.so
+      - file vendor/gearsystem_libretro.so | grep -q aarch64
+      - echo "{{.GEARSYSTEM_COMMIT}}" > vendor/gearsystem-src.sha
+      - cp vendor/gearsystem_libretro.so.meta vendor/gearsystem-src.meta
+      - 'echo "built vendor/gearsystem_libretro.so from vendor/gearsystem-src.tar.gz @ {{.GEARSYSTEM_COMMIT}}"'
+
+  core:ngp:
+    desc: >-
+        Build the aarch64 linux Beetle NeoPop (NeoGeo Pocket) core from its pinned source archive,
+        which ships beside it as its GPL-2.0 corresponding source
+    status:
+      - test -f vendor/ngp_libretro.so
+      - test -f vendor/ngp-src.tar.gz
+      - test "$(cat vendor/ngp-src.sha 2>/dev/null)" = "{{.NGP_COMMIT}}"
+      - test "$(cat vendor/ngp_libretro.so.meta 2>/dev/null)" = "$(sh cores/ngp/build.sh stamp {{.NGP_COMMIT}})"
+      - test "$(cat vendor/ngp-src.meta 2>/dev/null)" = "$(sh cores/ngp/build.sh stamp {{.NGP_COMMIT}})"
+    cmds:
+      - |
+        set -euo pipefail
+        mkdir -p vendor
+        rm -f vendor/ngp_libretro.so vendor/ngp_libretro.so.meta \
+              vendor/ngp-src.tar.gz vendor/ngp-src.sha vendor/ngp-src.meta
+        curl -fsSL -o vendor/ngp-src.tar.gz \
+          "https://github.com/libretro/beetle-ngp-libretro/archive/{{.NGP_COMMIT}}.tar.gz"
+        tar -tzf vendor/ngp-src.tar.gz | grep "^beetle-ngp-libretro-{{.NGP_COMMIT}}/Makefile$" > /dev/null
+      - task: device:sh
+        vars:
+          CMD: >-
+            sh cores/ngp/build.sh build {{.NGP_COMMIT}} vendor/ngp-src.tar.gz
+            target-device/ngp vendor/ngp_libretro.so
+      - file vendor/ngp_libretro.so | grep -q aarch64
+      - echo "{{.NGP_COMMIT}}" > vendor/ngp-src.sha
+      - cp vendor/ngp_libretro.so.meta vendor/ngp-src.meta
+      - 'echo "built vendor/ngp_libretro.so from vendor/ngp-src.tar.gz @ {{.NGP_COMMIT}}"'
+
+  core:pce:
+    desc: >-
+        Build the aarch64 linux Beetle PCE Fast (TurboGrafx-16) core from its pinned source archive,
+        which ships beside it as its GPL-2.0 corresponding source
+    status:
+      - test -f vendor/pce_libretro.so
+      - test -f vendor/pce-src.tar.gz
+      - test "$(cat vendor/pce-src.sha 2>/dev/null)" = "{{.PCE_COMMIT}}"
+      - test "$(cat vendor/pce_libretro.so.meta 2>/dev/null)" = "$(sh cores/pce/build.sh stamp {{.PCE_COMMIT}})"
+      - test "$(cat vendor/pce-src.meta 2>/dev/null)" = "$(sh cores/pce/build.sh stamp {{.PCE_COMMIT}})"
+    cmds:
+      - |
+        set -euo pipefail
+        mkdir -p vendor
+        rm -f vendor/pce_libretro.so vendor/pce_libretro.so.meta \
+              vendor/pce-src.tar.gz vendor/pce-src.sha vendor/pce-src.meta
+        curl -fsSL -o vendor/pce-src.tar.gz \
+          "https://github.com/libretro/beetle-pce-fast-libretro/archive/{{.PCE_COMMIT}}.tar.gz"
+        tar -tzf vendor/pce-src.tar.gz | grep "^beetle-pce-fast-libretro-{{.PCE_COMMIT}}/Makefile$" > /dev/null
+      - task: device:sh
+        vars:
+          CMD: >-
+            sh cores/pce/build.sh build {{.PCE_COMMIT}} vendor/pce-src.tar.gz
+            target-device/pce vendor/pce_libretro.so
+      - file vendor/pce_libretro.so | grep -q aarch64
+      - echo "{{.PCE_COMMIT}}" > vendor/pce-src.sha
+      - cp vendor/pce_libretro.so.meta vendor/pce-src.meta
+      - 'echo "built vendor/pce_libretro.so from vendor/pce-src.tar.gz @ {{.PCE_COMMIT}}"'
 
   core:dsperate:
     desc: >-
-      Build the aarch64 DSperate core as slot_ds.so for the RG DS+, from its pinned source
-      archive, which ships beside it as its GPL-3.0 corresponding source
+        Build the aarch64 linux DSperate (Nintendo DS) libretro core from its two pinned source
+        archives, the wrapper and DSperate itself, which ship beside it as its GPL-3.0 corresponding
+        source
     status:
-      - test -f vendor/slot_ds.so
+      - test -f vendor/dsperate_libretro.so
       - test -f vendor/dsperate-src.tar.gz
-      - test "$(cat vendor/dsperate-src.sha 2>/dev/null)" = "{{.DSPERATE_COMMIT}}"
-      - test "$(sed '$d' vendor/slot_ds.so.meta 2>/dev/null)" = "$(sh cores/dsperate/build.sh stamp {{.DSPERATE_COMMIT}})"
+      - test -f vendor/dsperatecore-src.tar.gz
+      - test "$(cat vendor/dsperate-src.sha 2>/dev/null)" = "{{.DSPERATE_LR_COMMIT}}"
+      - test "$(cat vendor/dsperatecore-src.sha 2>/dev/null)" = "{{.DSPERATE_COMMIT}}"
+      - test "$(cat vendor/dsperate_libretro.so.meta 2>/dev/null)" = "$(DSPERATE_PATCHES=v46 sh cores/dsperate/build.sh stamp {{.DSPERATE_LR_COMMIT}} {{.DSPERATE_COMMIT}})"
     cmds:
       - |
         set -euo pipefail
         mkdir -p vendor
-        rm -f vendor/slot_ds.so vendor/slot_ds.so.meta vendor/dsperate-headless \
-              vendor/dsperate-src.tar.gz vendor/dsperate-src.sha
+        rm -f vendor/dsperate_libretro.so vendor/dsperate_libretro.so.meta \
+              vendor/dsperate-src.tar.gz vendor/dsperate-src.sha vendor/dsperate-src.meta \
+              vendor/dsperatecore-src.tar.gz vendor/dsperatecore-src.sha vendor/dsperatecore-src.meta
         curl -fsSL -o vendor/dsperate-src.tar.gz \
+          "https://github.com/thwonp/dsperate-lr/archive/{{.DSPERATE_LR_COMMIT}}.tar.gz"
+        curl -fsSL -o vendor/dsperatecore-src.tar.gz \
           "https://github.com/beebono/DSperate/archive/{{.DSPERATE_COMMIT}}.tar.gz"
-        tar -tzf vendor/dsperate-src.tar.gz | grep -q "^DSperate-{{.DSPERATE_COMMIT}}/src/core/nds.h$"
-      - |
-        set -eu
-        build="sh cores/dsperate/build.sh build {{.DSPERATE_COMMIT}} vendor/dsperate-src.tar.gz target-device/dsperate vendor"
-        if [ "$(uname -s)-$(uname -m)" = "Linux-aarch64" ]; then
-          $build
-        else
-          docker run --rm --platform linux/arm64 -v "$PWD":/src -w /src debian:bookworm $build
-        fi
-      - file vendor/slot_ds.so | grep -q aarch64
-      - echo "{{.DSPERATE_COMMIT}}" > vendor/dsperate-src.sha
-      - 'echo "built vendor/slot_ds.so from vendor/dsperate-src.tar.gz @ {{.DSPERATE_COMMIT}}"'
+        tar -tzf vendor/dsperate-src.tar.gz | grep "^dsperate-lr-{{.DSPERATE_LR_COMMIT}}/CMakeLists.txt$" > /dev/null
+        tar -tzf vendor/dsperatecore-src.tar.gz | grep "^DSperate-{{.DSPERATE_COMMIT}}/CMakeLists.txt$" > /dev/null
+      - task: device:sh
+        vars:
+          CMD: >-
+            if [ -x /opt/gcc-13.3/bin/g++ ]; then export DSPERATE_GCC=/opt/gcc-13.3; fi;
+            DSPERATE_PATCHES=v46 sh cores/dsperate/build.sh build {{.DSPERATE_LR_COMMIT}} {{.DSPERATE_COMMIT}}
+            vendor/dsperate-src.tar.gz vendor/dsperatecore-src.tar.gz
+            target-device/dsperate vendor/dsperate_libretro.so
+      - file vendor/dsperate_libretro.so | grep -q aarch64
+      - echo "{{.DSPERATE_LR_COMMIT}}" > vendor/dsperate-src.sha
+      - echo "{{.DSPERATE_COMMIT}}" > vendor/dsperatecore-src.sha
+      - cp vendor/dsperate_libretro.so.meta vendor/dsperate-src.meta
+      - cp vendor/dsperate_libretro.so.meta vendor/dsperatecore-src.meta
+      - 'echo "built vendor/dsperate_libretro.so from dsperate-lr @ {{.DSPERATE_LR_COMMIT}} and DSperate @ {{.DSPERATE_COMMIT}}"'
 
-  core:dsperate:update:
-    desc: Refetch DSperate's source archive and rebuild slot_ds.so from it, even if the set is current
+  core:dsperate:next:
+    desc: >-
+        Build the newest DSperate's aarch64 linux libretro core, beside the pinned one, from its two
+        pinned source archives (DSPERATE_NEXT_*), which ship beside it as its GPL-3.0 corresponding
+        source
+    status:
+      - test -f vendor/dsperate_next_libretro.so
+      - test -f vendor/dsperatenext-src.tar.gz
+      - test -f vendor/dsperatenextcore-src.tar.gz
+      - test "$(cat vendor/dsperatenext-src.sha 2>/dev/null)" = "{{.DSPERATE_NEXT_LR_COMMIT}}"
+      - test "$(cat vendor/dsperatenextcore-src.sha 2>/dev/null)" = "{{.DSPERATE_NEXT_COMMIT}}"
+      - test "$(cat vendor/dsperate_next_libretro.so.meta 2>/dev/null)" = "$(DSPERATE_PATCHES=next sh cores/dsperate/build.sh stamp {{.DSPERATE_NEXT_LR_COMMIT}} {{.DSPERATE_NEXT_COMMIT}})"
     cmds:
-      - rm -f vendor/slot_ds.so vendor/slot_ds.so.meta vendor/dsperate-src.tar.gz vendor/dsperate-src.sha
-      - task: core:dsperate
+      - |
+        set -euo pipefail
+        mkdir -p vendor
+        rm -f vendor/dsperate_next_libretro.so vendor/dsperate_next_libretro.so.meta \
+              vendor/dsperatenext-src.tar.gz vendor/dsperatenext-src.sha vendor/dsperatenext-src.meta \
+              vendor/dsperatenextcore-src.tar.gz vendor/dsperatenextcore-src.sha vendor/dsperatenextcore-src.meta
+        curl -fsSL -o vendor/dsperatenext-src.tar.gz \
+          "https://github.com/thwonp/dsperate-lr/archive/{{.DSPERATE_NEXT_LR_COMMIT}}.tar.gz"
+        curl -fsSL -o vendor/dsperatenextcore-src.tar.gz \
+          "https://github.com/beebono/DSperate/archive/{{.DSPERATE_NEXT_COMMIT}}.tar.gz"
+        tar -tzf vendor/dsperatenext-src.tar.gz | grep "^dsperate-lr-{{.DSPERATE_NEXT_LR_COMMIT}}/CMakeLists.txt$" > /dev/null
+        tar -tzf vendor/dsperatenextcore-src.tar.gz | grep "^DSperate-{{.DSPERATE_NEXT_COMMIT}}/CMakeLists.txt$" > /dev/null
+      - task: device:sh
+        vars:
+          CMD: >-
+            if [ -x /opt/gcc-13.3/bin/g++ ]; then export DSPERATE_GCC=/opt/gcc-13.3; fi;
+            DSPERATE_PATCHES=next sh cores/dsperate/build.sh build {{.DSPERATE_NEXT_LR_COMMIT}} {{.DSPERATE_NEXT_COMMIT}}
+            vendor/dsperatenext-src.tar.gz vendor/dsperatenextcore-src.tar.gz
+            target-device/dsperate-next vendor/dsperate_next_libretro.so
+      - file vendor/dsperate_next_libretro.so | grep -q aarch64
+      - echo "{{.DSPERATE_NEXT_LR_COMMIT}}" > vendor/dsperatenext-src.sha
+      - echo "{{.DSPERATE_NEXT_COMMIT}}" > vendor/dsperatenextcore-src.sha
+      - cp vendor/dsperate_next_libretro.so.meta vendor/dsperatenext-src.meta
+      - cp vendor/dsperate_next_libretro.so.meta vendor/dsperatenextcore-src.meta
+      - 'echo "built vendor/dsperate_next_libretro.so from dsperate-lr @ {{.DSPERATE_NEXT_LR_COMMIT}} and DSperate @ {{.DSPERATE_NEXT_COMMIT}}"'
+
+  toolchain:gcc13:
+    desc: >-
+      Build GCC 13.3.0 into /opt/gcc-13.3 on the device's build box (bullseye, aarch64), so the
+      DSperate core can take its PGO profile (cores/dsperate/build.sh) and still load on the
+      device's glibc. Needs libgmp-dev, libmpfr-dev, libmpc-dev and flex; CI keeps the result
+    status:
+      - test "$(/opt/gcc-13.3/bin/g++ -dumpfullversion 2>/dev/null)" = "13.3.0"
+    cmds:
+      - |
+        set -euo pipefail
+        test "$(uname -s)-$(uname -m)" = "Linux-aarch64"
+        work="$(mktemp -d)"
+        curl -fsSL -o "$work/gcc.tar.gz" "https://github.com/gcc-mirror/gcc/archive/{{.GCC13_COMMIT}}.tar.gz"
+        tar -xzf "$work/gcc.tar.gz" -C "$work"
+        mkdir "$work/build"
+        cd "$work/build"
+        "$work/gcc-{{.GCC13_COMMIT}}/configure" --prefix=/opt/gcc-13.3 \
+          --build=aarch64-linux-gnu --host=aarch64-linux-gnu --target=aarch64-linux-gnu \
+          --enable-languages=c,c++ --disable-multilib --enable-multiarch --disable-bootstrap \
+          --disable-libsanitizer --disable-libgomp --disable-nls > "$work/configure.log"
+        make -j"$(nproc)" > "$work/make.log" 2>&1 || { tail -n 60 "$work/make.log"; exit 1; }
+        make install-strip > /dev/null
+        cd /
+        rm -rf "$work"
+        /opt/gcc-13.3/bin/g++ --version | head -1
 
   core:gambatte:
     desc: >-
@@ -498,75 +872,6 @@ tasks:
         rm -f vendor/gambatte_libretro.so vendor/gambatte_libretro.so.meta vendor/gambatte-src.tar.gz
         vendor/gambatte-src.sha vendor/gambatte-src.meta
       - task: core:gambatte
-
-  core:android:
-    desc: >-
-      Build mGBA, gpSP and Gambatte for arm64 Android with the NDK, from the same pinned sources
-      the device cores use; gpSP keeps its mmap JIT cache since Android refuses an RWX segment
-    deps: [ core:gpsp, core:gambatte ]
-    env:
-      ANDROID_NDK: '{{.ANDROID_NDK}}'
-    status:
-      - test "$(cat {{.ANDROID_LIBS}}/mgba_libretro.so.meta 2>/dev/null)" = "$(sh cores/mgba/build.sh android-stamp {{.MGBA_COMMIT}})"
-      - test "$(cat {{.ANDROID_LIBS}}/gpsp_libretro.so.meta 2>/dev/null)" = "$(sh cores/gpsp/build.sh android-stamp {{.GPSP_COMMIT}})"
-      - test "$(cat {{.ANDROID_LIBS}}/gambatte_libretro.so.meta 2>/dev/null)" = "$(sh cores/gambatte/build.sh android-stamp {{.GAMBATTE_COMMIT}})"
-    cmds:
-      - sh cores/mgba/build.sh build-android {{.MGBA_COMMIT}} target-android/mgba {{.ANDROID_LIBS}}/mgba_libretro.so
-      - sh cores/gpsp/build.sh build-android {{.GPSP_COMMIT}} vendor/gpsp-src.tar.gz target-android/gpsp {{.ANDROID_LIBS}}/gpsp_libretro.so
-      - sh cores/gambatte/build.sh build-android {{.GAMBATTE_COMMIT}} vendor/gambatte-src.tar.gz target-android/gambatte {{.ANDROID_LIBS}}/gambatte_libretro.so
-      - |
-        set -eu
-        bin="{{.ANDROID_NDK}}/toolchains/llvm/prebuilt/darwin-x86_64/bin"
-        for so in {{.ANDROID_LIBS}}/*.so; do
-          file "$so" | grep -q 'ARM aarch64'
-          if "$bin/llvm-readelf" -lW "$so" | grep -q RWE; then echo "$so has a writable and executable segment" >&2; exit 1; fi
-        done
-      - 'echo "built the Android cores in {{.ANDROID_LIBS}}"'
-
-  build:android:
-    desc: Build libslot_android.so for arm64 Android into target-android
-    env:
-      CC_aarch64_linux_android: '{{.ANDROID_NDK}}/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android31-clang'
-      CXX_aarch64_linux_android: '{{.ANDROID_NDK}}/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android31-clang++'
-      AR_aarch64_linux_android: '{{.ANDROID_NDK}}/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-ar'
-      CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: '{{.ANDROID_NDK}}/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android31-clang'
-    cmds:
-      - cargo build -p slot-android --release --target aarch64-linux-android --target-dir target-android
-
-  apk:
-    desc: Package slot for Android as a debug-signed APK at target-android/slot-debug.apk
-    deps: [ build:android, core:android, web ]
-    vars:
-      OUT: target-android/apk
-    cmds:
-      - |
-        set -euo pipefail
-        out={{.OUT}}
-        bt={{.ANDROID_BUILD_TOOLS}}
-        rm -rf "$out" && mkdir -p "$out/res" "$out/stage/lib/arm64-v8a"
-        "$bt/aapt2" compile --dir android/res -o "$out/res.zip"
-        "$bt/aapt2" link -o "$out/base.apk" --manifest android/AndroidManifest.xml \
-          -I {{.ANDROID_SDK}}/platforms/android-31/android.jar \
-          --min-sdk-version 31 --target-sdk-version 32 \
-          --version-code 1 --version-name "$(git describe --tags --always)" \
-          "$out/res.zip"
-        cp target-android/aarch64-linux-android/release/libslot_android.so "$out/stage/lib/arm64-v8a/"
-        for so in {{.ANDROID_LIBS}}/*.so; do cp "$so" "$out/stage/lib/arm64-v8a/lib$(basename "$so")"; done
-        mkdir -p "$out/stage/assets/web"
-        cp -R web/dist/. "$out/stage/assets/web/"
-        (cd web/dist && find . -type f | sed 's|^\./||' | LC_ALL=C sort | while read -r f; do printf '%s  %s\n' "$(shasum -a 256 "$f" | cut -c1-16)" "$f"; done) > "$out/stage/assets/web.list"
-        (cd "$out/stage" && zip -qr ../base.apk lib assets)
-        "$bt/zipalign" -P 16 -f 4 "$out/base.apk" "$out/aligned.apk"
-        "$bt/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
-          --out target-android/slot-debug.apk "$out/aligned.apk"
-      - 'echo "built target-android/slot-debug.apk"'
-
-  apk:install:
-    desc: Install the debug APK on the Android handheld adb sees and start it
-    deps: [ apk ]
-    cmds:
-      - adb install -r target-android/slot-debug.apk
-      - adb shell am start -n cfw.slot/android.app.NativeActivity
 
   core:gpsp:test:
     desc: Prove gpSP's Advance Wars session-flip patch still fixes what it was written for
@@ -615,13 +920,15 @@ tasks:
         fi
 
   build:device:
-    desc: Build for the H700, in an arm64 container unless this is already one
+    desc: Build for the H700, in an arm64 container unless this is already one. FEATURES adds cargo features (core for slotPlus Core)
+    vars:
+      FEATURES: '{{.FEATURES | default ""}}'
     cmds:
       - task: device:sh
         vars:
           CMD: >-
             cargo build --profile device --target-dir target-device
-            -p slot --no-default-features --features device
+            -p slot --no-default-features --features device{{if .FEATURES}},{{.FEATURES}}{{end}}
       - file target-device/device/slot | grep -q aarch64
       - 'echo "built target-device/device/slot"'
 
@@ -650,10 +957,32 @@ tasks:
       - 'echo "built target-device/device/examples/core_bench, adb push it to /tmp/core_bench"'
 
   dist:device:
-    desc: Build the SD2 tree for an H700 device, OUT defaults to ./dist-device
-    deps: [ core:device, core:gpsp, core:gambatte, fsck:exfat, build:device, web ]
+    desc: Build the SD2 tree for an H700 device, OUT defaults to ./dist-device. EDITION=core builds slotPlus Core
+    deps:
+      - core:device
+      - core:gpsp
+      - core:armgba
+      - core:gambatte
+      - core:cygne
+      - core:lynx
+      - core:gearsystem
+      - core:ngp
+      - core:pce
+      - core:pokemini
+      - core:pokedaisy
+      - core:fake08
+      - core:sdl2
+      - core:dsperate
+      - core:dsperate:next
+      - fsck:exfat
+      - task: build:device
+        vars:
+          # Ultra carries RomM (from 3.2); Core leaves it out.
+          FEATURES: '{{if eq .EDITION "core"}}core{{else}}romm{{end}}'
+      - web
     vars:
       OUT: '{{.OUT | default "dist-device"}}'
+      EDITION: '{{.EDITION | default "ultra"}}'
     cmds:
       - rm -rf {{.OUT}}
       - task: device:sh
@@ -661,13 +990,47 @@ tasks:
           CMD: ./target-device/device/slot --init-root {{.OUT}}
       - cp target-device/device/slot {{.OUT}}/System/slot
       - cp -R card/System/* {{.OUT}}/System/
+      # slotPlus Core's own files: its wallpaper for each shelf.
+      - '{{if eq .EDITION "core"}}cp -R card/Core/System/* {{.OUT}}/System/{{else}}true{{end}}'
+      - cp crates/slot-achievements/retroachievements.toml.example {{.OUT}}/Config/
       - cp -R web/dist {{.OUT}}/System/web
-      - for d in Labels Overlays Wallpapers; do cp card/$d/README.txt {{.OUT}}/$d/; done
+      - for d in Bezels Labels Wallpapers; do cp card/$d/README.txt {{.OUT}}/$d/; done
+      - mkdir -p {{.OUT}}/Languages {{.OUT}}/System/languages && cp card/Languages/README.txt {{.OUT}}/Languages/ && cp languages/*.xml {{.OUT}}/System/languages/
       - file vendor/mgba_libretro.so | grep -q aarch64
       - file vendor/gpsp_libretro.so | grep -q aarch64
+      - file vendor/armgba_libretro.so | grep -q aarch64
+      - file vendor/cygne_libretro.so | grep -q aarch64
+      - file vendor/lynx_libretro.so | grep -q aarch64
+      - file vendor/gearsystem_libretro.so | grep -q aarch64
+      - file vendor/ngp_libretro.so | grep -q aarch64
+      - file vendor/pce_libretro.so | grep -q aarch64
+      - file vendor/dsperate_libretro.so | grep -q aarch64
+      - file vendor/dsperate_next_libretro.so | grep -q aarch64
+      - file vendor/pokemini_libretro.so | grep -q aarch64
+      - file vendor/fake08_libretro.so | grep -q aarch64
+      - file vendor/pokedaisy_gba_libretro.so | grep -q aarch64
+      - file vendor/pokedaisy_gbc_libretro.so | grep -q aarch64
+      - file vendor/pokedaisy_ds_libretro.so | grep -q aarch64
       - file vendor/gambatte_libretro.so | grep -q aarch64
       - cp vendor/mgba_libretro.so {{.OUT}}/System/
       - cp vendor/gpsp_libretro.so {{.OUT}}/System/
+      - cp vendor/armgba_libretro.so {{.OUT}}/System/
+      - cp vendor/cygne_libretro.so {{.OUT}}/System/
+      - cp vendor/lynx_libretro.so {{.OUT}}/System/
+      - cp vendor/gearsystem_libretro.so {{.OUT}}/System/
+      - cp vendor/ngp_libretro.so {{.OUT}}/System/
+      - cp vendor/pce_libretro.so {{.OUT}}/System/
+      - cp vendor/dsperate_libretro.so {{.OUT}}/System/
+      - cp vendor/dsperate_next_libretro.so {{.OUT}}/System/
+      - cp vendor/pokemini_libretro.so {{.OUT}}/System/
+      - cp vendor/fake08_libretro.so {{.OUT}}/System/
+      # slotPlus 3.3: what the player's own PICO-8 runs with (see System/pico8/run.sh).
+      - mkdir -p {{.OUT}}/System/pico8/lib
+      - cp vendor/libSDL2-2.0.so.0 {{.OUT}}/System/pico8/lib/
+      - cp pico8/run.sh pico8/wget {{.OUT}}/System/pico8/
+      - chmod +x {{.OUT}}/System/pico8/run.sh {{.OUT}}/System/pico8/wget
+      - cp vendor/pokedaisy_gba_libretro.so vendor/pokedaisy_gbc_libretro.so {{.OUT}}/System/
+      - cp vendor/pokedaisy_ds_libretro.so {{.OUT}}/System/
       - cp vendor/gambatte_libretro.so {{.OUT}}/System/
       - cp vendor/fsck.exfat {{.OUT}}/System/
       - cp -r licenses {{.OUT}}/System/licenses
@@ -679,6 +1042,14 @@ tasks:
         cp vendor/gpsp-src.meta "{{.OUT}}/System/licenses/gpsp-${sha}.meta"
         for p in cores/gpsp/*.patch; do
           cp "$p" "{{.OUT}}/System/licenses/gpsp-$(basename "$p")"
+        done
+      - |
+        set -euo pipefail
+        sha="$(cat vendor/armgba-src.sha)"
+        cp vendor/armgba-src.tar.gz "{{.OUT}}/System/licenses/armgba-${sha}.tar.gz"
+        cp vendor/armgba-src.meta "{{.OUT}}/System/licenses/armgba-${sha}.meta"
+        for p in cores/armgba/*.patch; do
+          cp "$p" "{{.OUT}}/System/licenses/armgba-$(basename "$p")"
         done
       - |
         set -euo pipefail
@@ -696,6 +1067,65 @@ tasks:
           cp "$p" "{{.OUT}}/System/licenses/mgba-$(basename "$p")"
         done
       - 'echo "device tree ready at {{.OUT}}, copy its contents to SD2"'
+      - |
+        set -euo pipefail
+        sha="$(cat vendor/cygne-src.sha)"
+        cp vendor/cygne-src.tar.gz "{{.OUT}}/System/licenses/cygne-${sha}.tar.gz"
+        cp vendor/cygne-src.meta "{{.OUT}}/System/licenses/cygne-${sha}.meta"
+      - |
+        set -euo pipefail
+        sha="$(cat vendor/lynx-src.sha)"
+        cp vendor/lynx-src.tar.gz "{{.OUT}}/System/licenses/lynx-${sha}.tar.gz"
+        cp vendor/lynx-src.meta "{{.OUT}}/System/licenses/lynx-${sha}.meta"
+      - |
+        set -euo pipefail
+        sha="$(cat vendor/gearsystem-src.sha)"
+        cp vendor/gearsystem-src.tar.gz "{{.OUT}}/System/licenses/gearsystem-${sha}.tar.gz"
+        cp vendor/gearsystem-src.meta "{{.OUT}}/System/licenses/gearsystem-${sha}.meta"
+      - |
+        set -euo pipefail
+        sha="$(cat vendor/ngp-src.sha)"
+        cp vendor/ngp-src.tar.gz "{{.OUT}}/System/licenses/ngp-${sha}.tar.gz"
+        cp vendor/ngp-src.meta "{{.OUT}}/System/licenses/ngp-${sha}.meta"
+      - |
+        set -euo pipefail
+        sha="$(cat vendor/pce-src.sha)"
+        cp vendor/pce-src.tar.gz "{{.OUT}}/System/licenses/pce-${sha}.tar.gz"
+        cp vendor/pce-src.meta "{{.OUT}}/System/licenses/pce-${sha}.meta"
+      - |
+        set -euo pipefail
+        for name in dsperate dsperatecore dsperatenext dsperatenextcore; do
+          sha="$(cat vendor/${name}-src.sha)"
+          cp vendor/${name}-src.tar.gz "{{.OUT}}/System/licenses/${name}-${sha}.tar.gz"
+          cp vendor/${name}-src.meta "{{.OUT}}/System/licenses/${name}-${sha}.meta"
+        done
+        for p in cores/dsperate/*.patch; do
+          [ -e "$p" ] || continue
+          cp "$p" "{{.OUT}}/System/licenses/dsperate-$(basename "$p")"
+        done
+        for p in cores/dsperate/next/*.patch; do
+          cp "$p" "{{.OUT}}/System/licenses/dsperatenext-$(basename "$p")"
+        done
+        sha="$(cat vendor/pokemini-src.sha)"
+        cp vendor/pokemini-src.tar.gz "{{.OUT}}/System/licenses/pokemini-${sha}.tar.gz"
+        cp vendor/pokemini-src.meta "{{.OUT}}/System/licenses/pokemini-${sha}.meta"
+        sha="$(cat vendor/fake08-src.sha)"
+        cp vendor/fake08-src.tar.gz "{{.OUT}}/System/licenses/fake08-${sha}.tar.gz"
+        cp vendor/fake08-src.meta "{{.OUT}}/System/licenses/fake08-${sha}.meta"
+        for p in cores/fake08/*.patch; do
+          cp "$p" "{{.OUT}}/System/licenses/fake08-$(basename "$p")"
+        done
+        cp vendor/sdl2-src.tar.gz "{{.OUT}}/System/licenses/sdl2-{{.SDL2_VERSION}}.tar.gz"
+        cp cores/sdl2/h700.patch "{{.OUT}}/System/licenses/sdl2-h700.patch"
+      - |
+        set -euo pipefail
+        sha="$(cat vendor/pokedaisy-src.sha)"
+        cp vendor/pokedaisy-src.tar.gz "{{.OUT}}/System/licenses/pokedaisy-${sha}.tar.gz"
+        cp vendor/pokedaisy-src.meta "{{.OUT}}/System/licenses/pokedaisy-${sha}.meta"
+        for p in cores/pokedaisy/*.patch; do
+          cp "$p" "{{.OUT}}/System/licenses/pokedaisy-$(basename "$p")"
+        done
+      - 'echo "device tree ready at {{.OUT}}, copy its contents to SD2"'
 
   dist:device:ds:
     desc: Build the SD2 tree for the RG DS+, OUT defaults to ./dist-device-ds
@@ -710,7 +1140,8 @@ tasks:
       - cp target-device/device-ds/slot {{.OUT}}/System/slot
       - cp -R card/System/* {{.OUT}}/System/
       - cp -R web/dist {{.OUT}}/System/web
-      - for d in Labels Overlays Wallpapers; do cp card/$d/README.txt {{.OUT}}/$d/; done
+      - for d in Bezels Labels Wallpapers; do cp card/$d/README.txt {{.OUT}}/$d/; done
+      - mkdir -p {{.OUT}}/Languages {{.OUT}}/System/languages && cp card/Languages/README.txt {{.OUT}}/Languages/ && cp languages/*.xml {{.OUT}}/System/languages/
       - file vendor/mgba_libretro.so | grep -q aarch64
       - file vendor/gpsp_libretro.so | grep -q aarch64
       - file vendor/gambatte_libretro.so | grep -q aarch64
@@ -755,14 +1186,14 @@ tasks:
 
   deploy:device:
     desc: Build and push onto a device over adb, then restart it. SD defaults to /mnt/sdcard
-    deps: [ core:device, core:gpsp, core:gambatte, fsck:exfat, build:device ]
+    deps: [core:device, core:gpsp, core:gambatte, core:cygne, core:lynx, core:gearsystem, core:ngp, core:pce, core:pokemini, core:pokedaisy, fsck:exfat, build:device]
     cmds:
       - task: deploy:push
         vars: { SD: '{{.SD}}' }
 
   deploy:all:
     desc: Build and push onto every attached adb device, then restart each. SD defaults to /mnt/sdcard
-    deps: [ core:device, core:gpsp, core:gambatte, fsck:exfat, build:device ]
+    deps: [core:device, core:gpsp, core:gambatte, core:cygne, core:lynx, core:gearsystem, core:ngp, core:pce, core:pokemini, core:pokedaisy, fsck:exfat, build:device]
     vars:
       SERIALS:
         sh: adb devices | awk 'NR > 1 && $2 == "device" {print $1}'
@@ -783,11 +1214,25 @@ tasks:
       - "{{.ADB}} wait-for-device"
       - file vendor/mgba_libretro.so | grep -q aarch64
       - file vendor/gpsp_libretro.so | grep -q aarch64
+      - file vendor/cygne_libretro.so | grep -q aarch64
+      - file vendor/lynx_libretro.so | grep -q aarch64
+      - file vendor/gearsystem_libretro.so | grep -q aarch64
+      - file vendor/ngp_libretro.so | grep -q aarch64
+      - file vendor/pce_libretro.so | grep -q aarch64
+      - file vendor/pokemini_libretro.so | grep -q aarch64
       - file vendor/gambatte_libretro.so | grep -q aarch64
       - "{{.ADB}} push target-device/device/slot '{{.SD}}/System/slot'"
       - for f in card/System/*; do {{.ADB}} push "$f" '{{.SD}}/System/'; done
       - "{{.ADB}} push vendor/mgba_libretro.so '{{.SD}}/System/mgba_libretro.so'"
       - "{{.ADB}} push vendor/gpsp_libretro.so '{{.SD}}/System/gpsp_libretro.so'"
+      - "{{.ADB}} push vendor/cygne_libretro.so '{{.SD}}/System/cygne_libretro.so'"
+      - "{{.ADB}} push vendor/lynx_libretro.so '{{.SD}}/System/lynx_libretro.so'"
+      - "{{.ADB}} push vendor/gearsystem_libretro.so '{{.SD}}/System/gearsystem_libretro.so'"
+      - "{{.ADB}} push vendor/ngp_libretro.so '{{.SD}}/System/ngp_libretro.so'"
+      - "{{.ADB}} push vendor/pce_libretro.so '{{.SD}}/System/pce_libretro.so'"
+      - "{{.ADB}} push vendor/pokemini_libretro.so '{{.SD}}/System/pokemini_libretro.so'"
+      - "{{.ADB}} push vendor/pokedaisy_gba_libretro.so '{{.SD}}/System/pokedaisy_gba_libretro.so'"
+      - "{{.ADB}} push vendor/pokedaisy_gbc_libretro.so '{{.SD}}/System/pokedaisy_gbc_libretro.so'"
       - "{{.ADB}} push vendor/gambatte_libretro.so '{{.SD}}/System/gambatte_libretro.so'"
       - "{{.ADB}} push vendor/fsck.exfat '{{.SD}}/System/fsck.exfat'"
       - "{{.ADB}} push licenses '{{.SD}}/System/'"
@@ -815,6 +1260,34 @@ tasks:
         for p in cores/mgba/*.patch; do
           {{.ADB}} push "$p" "{{.SD}}/System/licenses/mgba-$(basename "$p")"
         done
+      - |
+        set -euo pipefail
+        sha="$(cat vendor/cygne-src.sha)"
+        {{.ADB}} push vendor/cygne-src.tar.gz "{{.SD}}/System/licenses/cygne-${sha}.tar.gz"
+        {{.ADB}} push vendor/cygne-src.meta "{{.SD}}/System/licenses/cygne-${sha}.meta"
+      - |
+        set -euo pipefail
+        sha="$(cat vendor/lynx-src.sha)"
+        {{.ADB}} push vendor/lynx-src.tar.gz "{{.SD}}/System/licenses/lynx-${sha}.tar.gz"
+        {{.ADB}} push vendor/lynx-src.meta "{{.SD}}/System/licenses/lynx-${sha}.meta"
+      - |
+        set -euo pipefail
+        sha="$(cat vendor/gearsystem-src.sha)"
+        {{.ADB}} push vendor/gearsystem-src.tar.gz "{{.SD}}/System/licenses/gearsystem-${sha}.tar.gz"
+        {{.ADB}} push vendor/gearsystem-src.meta "{{.SD}}/System/licenses/gearsystem-${sha}.meta"
+      - |
+        set -euo pipefail
+        sha="$(cat vendor/ngp-src.sha)"
+        {{.ADB}} push vendor/ngp-src.tar.gz "{{.SD}}/System/licenses/ngp-${sha}.tar.gz"
+        {{.ADB}} push vendor/ngp-src.meta "{{.SD}}/System/licenses/ngp-${sha}.meta"
+      - |
+        set -euo pipefail
+        sha="$(cat vendor/pce-src.sha)"
+        {{.ADB}} push vendor/pce-src.tar.gz "{{.SD}}/System/licenses/pce-${sha}.tar.gz"
+        {{.ADB}} push vendor/pce-src.meta "{{.SD}}/System/licenses/pce-${sha}.meta"
+        sha="$(cat vendor/pokemini-src.sha)"
+        {{.ADB}} push vendor/pokemini-src.tar.gz "{{.SD}}/System/licenses/pokemini-${sha}.tar.gz"
+        {{.ADB}} push vendor/pokemini-src.meta "{{.SD}}/System/licenses/pokemini-${sha}.meta"
       - "{{.ADB}} shell 'chmod +x {{.SD}}/System/slot && sync'"
       - "{{.ADB}} shell 'rmmod 8821cs 2>/dev/null; sync; reboot'"
       - "{{.ADB}} wait-for-device"

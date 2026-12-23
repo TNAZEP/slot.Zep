@@ -14,65 +14,117 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  # DSperate's PGO profile is read only by the GCC that made it (13.3), which is
+  # built once against bullseye's glibc and kept (cores/dsperate/build.sh).
+  toolchain:
     if: github.repository == 'TNAZEP/slot.Zep' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04-arm
-    # Match the RG SP's glibc 2.35.
-    container: ubuntu:22.04
     outputs:
-      zip: ${{ steps.package.outputs.zip }}
+      version: ${{ steps.version.outputs.version }}
+    name: GCC 13.3
+    runs-on: ubuntu-24.04-arm
+    container: rust:1-bullseye
     steps:
-      - name: Install build dependencies
-        run: |
-          set -eu
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential ca-certificates cmake curl file git libblkid-dev uuid-dev patch pkg-config unzip zip
-          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          curl -fsSL https://taskfile.dev/install.sh | sh -s -- -b /usr/local/bin
-          curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local bash -s -- bun-v1.2.6
-
       - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
 
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          package-manager-cache: false
-
-      - name: Select next monthly slot.Zep version
+      - name: Select the monthly version for both editions
+        id: version
         shell: bash
         run: |
           set -euo pipefail
           bash .github/scripts/test-next-version.sh
           version=$(git ls-remote --tags --refs "https://github.com/$GITHUB_REPOSITORY.git" | bash .github/scripts/next-version.sh)
-          echo "SLOT_VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restore GCC 13.3
+        id: gcc13
+        uses: actions/cache/restore@v6
+        with:
+          path: /opt/gcc-13.3
+          key: gcc-13.3.0-bullseye-arm64-1
+          lookup-only: true
+
+      - name: Build GCC 13.3
+        if: steps.gcc13.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          sed -i '/bullseye-security/d' /etc/apt/sources.list
+          apt-get -o Acquire::Check-Valid-Until=false update
+          apt-get install -y --no-install-recommends libgmp-dev libmpfr-dev libmpc-dev flex
+          curl -fsSL https://taskfile.dev/install.sh | sh -s -- -b /usr/local/bin
+          task toolchain:gcc13
+
+      - name: Keep GCC 13.3
+        if: steps.gcc13.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: /opt/gcc-13.3
+          key: gcc-13.3.0-bullseye-arm64-1
+
+  build:
+    name: card tree (${{ matrix.edition }})
+    needs: toolchain
+    env:
+      SLOT_VERSION: ${{ needs.toolchain.outputs.version }}
+    runs-on: ubuntu-24.04-arm
+    container: rust:1-bullseye
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - edition: ultra
+            zip: slot-v${{ needs.toolchain.outputs.version }}-h700.zip
+          - edition: core
+            zip: slot-v${{ needs.toolchain.outputs.version }}-core-h700.zip
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install zip, cmake, Task and Bun
+        run: |
+          set -eu
+          sed -i '/bullseye-security/d' /etc/apt/sources.list
+          apt-get -o Acquire::Check-Valid-Until=false update
+          apt-get install -y --no-install-recommends zip unzip cmake python3 git
+          curl -fsSL https://taskfile.dev/install.sh | sh -s -- -b /usr/local/bin
+          curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local bash -s "bun-v1.2.6"
+
+      # GCC 13.3 for the DSperate core's PGO profile (the toolchain job).
+      - name: Restore GCC 13.3
+        uses: actions/cache/restore@v6
+        with:
+          path: /opt/gcc-13.3
+          key: gcc-13.3.0-bullseye-arm64-1
+          fail-on-cache-miss: true
 
       - name: Build the tree
-        run: task dist:device OUT="slot-v${SLOT_VERSION}"
+        # The version slot reports, and compares with versions.json to offer an update.
+        env:
+          # slotPlus 3.4: the id RetroShelf gave slotPlus; without it, RetroShelf's page
+          # stays hidden.
+          SLOTPLUS_RETROSHELF_CLIENT_ID: ${{ secrets.RETROSHELF_CLIENT_ID }}
+        run: task dist:device OUT="slot-v${SLOT_VERSION}" EDITION=${{ matrix.edition }}
 
       - name: Check what is about to ship
         run: |
           set -eu
           out="slot-v${SLOT_VERSION}"
-          file "$out/System/slot" | grep -q aarch64
-          file "$out/System/mgba_libretro.so" | grep -q aarch64
-          file "$out/System/gpsp_libretro.so" | grep -q aarch64
-          file "$out/System/gambatte_libretro.so" | grep -q aarch64
           test -x "$out/System/slot"
-          gpsp_src_sha="$(cat vendor/gpsp-src.sha)"
-          test -f "$out/System/licenses/gpsp-${gpsp_src_sha}.tar.gz"
-          test -f "$out/System/licenses/gpsp-${gpsp_src_sha}.meta"
+          test -s "$out/System/languages/Japanese.xml"
+          test -s "$out/System/licenses/MPLUS1p-Medium.ttf.OFL.txt"
+          file "$out/System/slot" | grep -q aarch64
+          test -f "$out/System/gambatte_libretro.so"
+          # Every core in the tree is built for the device...
+          for so in "$out"/System/*_libretro.so; do
+            file "$so" | grep -q aarch64
+          done
+          # ...and every core built from a pinned source ships that source.
+          for sha_file in vendor/*-src.sha; do
+            name="$(basename "$sha_file" -src.sha)"
+            sha="$(cat "$sha_file")"
+            test -f "$out/System/licenses/${name}-${sha}.tar.gz"
+            test -f "$out/System/licenses/${name}-${sha}.meta"
+          done
           for p in cores/gpsp/*.patch; do
             test -f "$out/System/licenses/gpsp-$(basename "$p")"
-          done
-          gambatte_src_sha="$(cat vendor/gambatte-src.sha)"
-          test -f "$out/System/licenses/gambatte-${gambatte_src_sha}.tar.gz"
-          test -f "$out/System/licenses/gambatte-${gambatte_src_sha}.meta"
-          for p in cores/gambatte/*.patch; do
-            test -f "$out/System/licenses/gambatte-$(basename "$p")"
           done
           mgba_src_commit="$(grep '^commit=' vendor/mgba_libretro.so.meta | cut -d= -f2)"
           test -f "$out/System/licenses/mgba-${mgba_src_commit}.meta"
@@ -80,26 +132,55 @@ jobs:
             test -f "$out/System/licenses/mgba-$(basename "$p")"
           done
 
+      # The cores' source ships beside the zips, as slot-sources.tar on the same
+      # release, not inside them (3.3.1): a card on 3.2.2 or older refuses an update
+      # over 64 MiB, and 3.3's sources alone were 62 MB. Licence texts, patches and
+      # each source's .meta stay in System/licenses/, with SOURCE.txt saying where
+      # the source is.
       - name: Package
-        id: package
         run: |
           set -eu
           out="slot-v${SLOT_VERSION}"
-          zip="$out-h700.zip"
-          zip -qry "$zip" "$out"
-          unzip -tq "$zip"
-          test "$(stat -c %s "$zip")" -le 67108864
-          echo "zip=$zip" >> "$GITHUB_OUTPUT"
+          mkdir -p sources
+          for f in "$out"/System/licenses/*.tar.gz; do
+            [ -e "$f" ] || continue
+            mv "$f" sources/
+          done
+          cat > "$out/System/licenses/SOURCE.txt" <<SRC
+          The source code of every emulator core and library in this download,
+          at the exact versions built, is in slot-sources.tar on the same release:
+
+            https://github.com/${GITHUB_REPOSITORY}/releases/tag/v${SLOT_VERSION}
+
+          Each core's .meta file here names its source archive and commit, and
+          slotPlus's own patches to it are beside it in this folder.
+          SRC
+          zip -qry "${{ matrix.zip }}" "$out"
+          # Cards on slotPlus 3.2.2 and older give up on a download over 64 MiB, so a
+          # bigger zip could never reach them over Wi-Fi.
+          size="$(stat -c %s "${{ matrix.zip }}")"
+          limit=$((64 * 1024 * 1024))
+          echo "${{ matrix.zip }}: $size bytes (limit $limit)"
+          if [ "$size" -gt "$limit" ]; then
+            echo "::error::${{ matrix.zip }} is $size bytes, over the 64 MiB older cards can download"
+            exit 1
+          fi
+          git config --global --add safe.directory "$PWD"
+          git rev-parse HEAD > "${{ matrix.edition }}-commit.txt"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.package.outputs.zip }}
-          path: ${{ steps.package.outputs.zip }}
+          name: card-${{ matrix.edition }}
+          path: |
+            ${{ matrix.zip }}
+            ${{ matrix.edition }}-commit.txt
+            sources/
           if-no-files-found: error
 
   publish:
-    needs: build
-    runs-on: ubuntu-latest
+    name: release
+    needs: [toolchain, build]
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
@@ -110,22 +191,27 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: ${{ needs.build.outputs.zip }}
+          pattern: card-*
+          merge-multiple: true
 
-      - name: Publish OTA assets for the current main commit
+      - name: Publish both editions and the OTA manifest
         env:
           GH_TOKEN: ${{ github.token }}
-          ZIP: ${{ needs.build.outputs.zip }}
+          SLOT_VERSION: ${{ needs.toolchain.outputs.version }}
           OUT: versions.json
         run: |
           set -euo pipefail
-          tag=${ZIP#slot-}
-          tag=${tag%-h700.zip}
+          tag="v$SLOT_VERSION"
+          export ZIP="slot-$tag-h700.zip"
+          for edition in ultra core; do
+            test "$(cat "$edition-commit.txt")" = "$GITHUB_SHA"
+          done
+          tar -cf slot-sources.tar sources
           bash .github/scripts/versions.sh
           if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
             echo "A newer push superseded this build."
             exit 0
           fi
-          gh release create "$tag" "$ZIP" "$OUT" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --latest --title "slot.Zep ${tag#v}" \
-            --notes "RG SP / H700 build from $GITHUB_SHA. From 1.17.0.2, upgrade manually once. Back up your card, extract the ZIP and replace System with the enclosed System folder. Future builds are available through Tools → Check for Updates."
+          gh release create "$tag" "$ZIP" "slot-$tag-core-h700.zip" slot-sources.tar "$OUT" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "slot.Zep $SLOT_VERSION" \
+            --notes "RG SP / H700. Ultra ($ZIP) includes Gamebit and all settings. Core (slot-$tag-core-h700.zip) has simplified menus. Back up your card before upgrading. From 26.12_01 use OTA or replace System with the folder in the Ultra ZIP. From 1.17.0.2 upgrade manually. Choose 日本語 under Settings → System → Language and confirm with A. Core sources are in slot-sources.tar."
